@@ -24,13 +24,17 @@ const links = [
   { key: 'statistics', href: routePath('statistics', lang), label: t(lang, 'nav.stats'), icon: 'bar_chart' },
   { key: 'nerd', href: routePath('nerd', lang), label: t(lang, 'nav.nerd'), icon: 'table' },
 ] as const;
+// On narrow phones the trailing " Live" is dropped instead of truncating the name.
+const brandTitle = t(lang, 'site.title');
+const brandMain = brandTitle.replace(/ Live$/, '');
+const brandLive = brandMain === brandTitle ? '' : ' Live';
 ---
 
 <header class="site-header">
   <div class="container site-header__bar">
     <a class="site-header__brand" href={home(lang)}>
       <span class="site-header__mark"><Icon name="terrain" size={24} /></span>
-      <span>{t(lang, 'site.title')}</span>
+      <span>{brandMain}{brandLive && <span class="site-header__live">{brandLive}</span>}</span>
     </a>
     <nav class="site-nav" aria-label={lang === 'de' ? 'Hauptnavigation' : 'Main navigation'}>
       {links.map((l) => (

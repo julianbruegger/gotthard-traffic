@@ -10,6 +10,7 @@ import { buildForecastChart, type ActualPoint, type Direction, type ForecastChar
 import { historicDatesForWeekday, historicDaySeries, historicMeta } from '../lib/historic-days';
 import { suggestDiversions } from '../lib/diversion';
 import type { GotthardData, HistoryPoint, ClosureWindow } from '../lib/types';
+import { dropIsolatedSpikes } from '../lib/history-clean';
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -790,10 +791,11 @@ function refreshCalendarIfDayChanged() {
 
 async function tick() {
   refreshCalendarIfDayChanged();
-  const [data, history] = await Promise.all([
+  const [data, rawHistory] = await Promise.all([
     fetchWithFallback<GotthardData>('/api/gotthard.php', '/data/gotthard.json'),
     fetchWithFallback<HistoryPoint[]>('/api/history.php', '/data/history.json'),
   ]);
+  const history = Array.isArray(rawHistory) ? dropIsolatedSpikes(rawHistory) : null;
   if (data) lastData = data;
   if (lastData) {
     // Also covers a failed fetch: the last known data is re-judged by its age.

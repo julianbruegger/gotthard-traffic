@@ -25,6 +25,10 @@ final class StatsCalculator
 
     private const AFTER_CLOSURE_WINDOW = 3 * 3600;
 
+    /** Same rule as ObservedDays: a <= 1 km report unchanged for over 2 h is a stale message. */
+    private const STALE_AFTER_SEC = 120 * 60;
+    private const STALE_MAX_KM    = 1.0;
+
     private DateTimeZone $utc;
     private DateTime $local;
 
@@ -37,6 +41,9 @@ final class StatsCalculator
 
     /** @var array{ts: int, day: string, status: string, reason: ?string, nKm: float, sKm: float, nWait: float, sWait: float}|null */
     private ?array $prev = null;
+
+    /** @var array<string, array{km: float, since: int}|null> portal => current run of identical raw km values */
+    private array $staleRun = ['north' => null, 'south' => null];
 
     /** @var array<string, array<int, array<int, array{0: float, 1: int}>>> portal => dow => hour => [sum, n] */
     private array $heat = [];
@@ -93,6 +100,7 @@ final class StatsCalculator
         $this->firstIso = $this->lastIso = null;
         $this->gaps = 0;
         $this->prev = null;
+        $this->staleRun = ['north' => null, 'south' => null];
         foreach (['north', 'south'] as $portal) {
             $this->heat[$portal] = array_fill(0, 7, array_fill(0, 24, [0.0, 0]));
             $this->perKm[$portal] = [0.0, 0];
@@ -172,6 +180,19 @@ final class StatsCalculator
         $wait   = ['north' => (float) ($r['north_wait_min'] ?? 0), 'south' => (float) ($r['south_wait_min'] ?? 0)];
         $iso    = $dt->format(DateTimeInterface::ATOM);
         $closed = $status === 'closed';
+
+        // Stale reports: ASTRA leaves short (<= 1 km) queue messages active for
+        // hours, often overnight. Treat them as no queue, like ObservedDays does
+        // for the forecast, so they cannot fill "queue hours" or the heatmap.
+        foreach (['north', 'south'] as $portal) {
+            $run = $this->staleRun[$portal];
+            if ($run === null || $run['km'] !== $km[$portal]) {
+                $this->staleRun[$portal] = ['km' => $km[$portal], 'since' => $ts];
+            } elseif ($km[$portal] > 0 && $km[$portal] <= self::STALE_MAX_KM && $ts - $run['since'] > self::STALE_AFTER_SEC) {
+                $km[$portal] = 0.0;
+                $wait[$portal] = 0.0;
+            }
+        }
         $prev   = $this->prev;
         $wasClosed = $prev !== null && $prev['status'] === 'closed';
 

@@ -8,8 +8,10 @@ const { lang } = Astro.props;
 ---
 
 <section class="nerd container" aria-labelledby="nerd-title">
-  <h1 class="nerd__title" id="nerd-title">{t(lang, 'nerd.title')}</h1>
-  <p class="nerd__intro">{t(lang, 'nerd.intro')}</p>
+  <div class="page-head nerd__head">
+    <h1 id="nerd-title">{t(lang, 'nerd.title')}</h1>
+    <p>{t(lang, 'nerd.intro')}</p>
+  </div>
   <p id="nerd-empty" class="nerd__empty" hidden>{t(lang, 'nerd.noData')}</p>
 
   <div id="nerd-body" class="nerd__grid" hidden>
@@ -54,6 +56,17 @@ const { lang } = Astro.props;
       <dl id="nerd-quality" class="nerd-dl"></dl>
     </article>
 
+    <article class="nerd-card" id="nerd-weather" hidden>
+      <h2>{t(lang, 'nerd.weather.title')}</h2>
+      <p class="nerd-card__sub">{t(lang, 'nerd.weather.sub')}</p>
+      <dl id="nerd-weather-now" class="nerd-dl"></dl>
+    </article>
+
+    <article class="nerd-card" id="nerd-train" hidden>
+      <h2>{t(lang, 'nerd.train.title')}</h2>
+      <dl id="nerd-train-body" class="nerd-dl"></dl>
+    </article>
+
     <article class="nerd-card nerd-card--wide">
       <h2>{t(lang, 'nerd.fvr.title')}</h2>
       <p class="nerd-card__sub">{t(lang, 'nerd.fvr.sub')}</p>
@@ -68,21 +81,10 @@ const { lang } = Astro.props;
       <p class="nerd-card__sub">{t(lang, 'nerd.weather.note')}</p>
     </article>
 
-    <article class="nerd-card" id="nerd-weather" hidden>
-      <h2>{t(lang, 'nerd.weather.title')}</h2>
-      <p class="nerd-card__sub">{t(lang, 'nerd.weather.sub')}</p>
-      <dl id="nerd-weather-now" class="nerd-dl"></dl>
-    </article>
-
     <article class="nerd-card nerd-card--wide" id="nerd-holidays" hidden>
       <h2>{t(lang, 'nerd.holidays.title')}</h2>
       <p class="nerd-card__sub">{t(lang, 'nerd.holidays.sub')}</p>
       <div id="nerd-holidays-chart"></div>
-    </article>
-
-    <article class="nerd-card" id="nerd-train" hidden>
-      <h2>{t(lang, 'nerd.train.title')}</h2>
-      <dl id="nerd-train-body" class="nerd-dl"></dl>
     </article>
 
     <p class="nerd__actions"><button type="button" id="nerd-csv" class="nerd__btn">{t(lang, 'nerd.csv')}</button></p>

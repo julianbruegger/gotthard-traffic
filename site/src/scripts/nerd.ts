@@ -36,6 +36,11 @@ const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const num = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined ? '–' : v.toLocaleString(locale, { maximumFractionDigits: digits });
+/** Fixed decimals, so a column of values lines up (2.0 next to 6.7, not 2 next to 6.7). */
+const fixed = (v: number | null | undefined, digits = 1) =>
+  v === null || v === undefined ? '–' : v.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+/** Chart width in CSS px, so SVG text stays at its real font size instead of scaling with the card. */
+const widthOf = (el: HTMLElement, min = 280) => Math.max(min, Math.round(el.clientWidth || el.getBoundingClientRect().width));
 const dt = (iso: string) =>
   new Date(iso).toLocaleString(locale, { timeZone: 'Europe/Zurich', dateStyle: 'medium', timeStyle: 'short' });
 const dayFmt = (iso: string) =>
@@ -70,7 +75,14 @@ function renderHeatmap(id: string, grid: (number | null)[][]) {
     });
     html += '</tr>';
   });
-  $(id).innerHTML = html + '</tbody></table>';
+  $(id).innerHTML =
+    html + '</tbody></table>' +
+    `<p class="nerd-heat-legend" aria-hidden="true">0 <span class="nerd-heat-legend__bar"></span> ${num(max, 0)} ${t(lang, 'nerd.min')}</p>`;
+}
+
+function durationLabel(hours: number): string {
+  if (hours < 48) return `${num(hours, 0)} h`;
+  return `${fixed(hours / 24, 1)} ${lang === 'de' ? 'Tage' : 'days'} (${num(hours, 0)} h)`;
 }
 
 function renderRecords(r: Stats['records']) {
@@ -82,28 +94,35 @@ function renderRecords(r: Stats['records']) {
   if (r.worstDay)
     parts.push(row(t(lang, 'nerd.records.worstDay'), `${esc(dayFmt(r.worstDay.date))} · ${num(r.worstDay.queueHours)} ${esc(t(lang, 'nerd.records.queueHours'))}`));
   if (r.longestJamFree)
-    parts.push(row(t(lang, 'nerd.records.jamFree'), `${num(r.longestJamFree.hours)} h<br><small>${esc(dt(r.longestJamFree.from))}</small>`));
+    parts.push(row(t(lang, 'nerd.records.jamFree'), `${durationLabel(r.longestJamFree.hours)}<br><small>${esc(dt(r.longestJamFree.from))} – ${esc(dt(r.longestJamFree.to))}</small>`));
   $('nerd-records').innerHTML = parts.join('');
 }
 
 function renderAsymmetry(rows: Stats['asymmetry']) {
-  const W = 420, H = 180, L = 28, B = 22, T = 8;
-  const max = Math.max(1, ...rows.flatMap((r) => [r.north ?? 0, r.south ?? 0]));
-  const slot = (W - L) / Math.max(rows.length, 1);
-  const bw = Math.min(22, slot / 2.4);
+  const host = $('nerd-asym');
+  const W = widthOf(host), H = 200, L = 30, R = 4, B = 24, T = 12;
+  const rawMax = Math.max(1, ...rows.flatMap((r) => [r.north ?? 0, r.south ?? 0]));
+  const step = rawMax <= 6 ? 2 : rawMax <= 15 ? 5 : rawMax <= 30 ? 10 : 20;
+  const max = Math.ceil(rawMax / step) * step;
+  const slot = (W - L - R) / Math.max(rows.length, 1);
+  const bw = Math.min(18, slot / 2.6);
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t(lang, 'nerd.asym.title'))}" class="nerd-svg">`;
-  svg += `<line x1="${L}" y1="${y(0)}" x2="${W}" y2="${y(0)}" stroke="var(--color-border)"/>`;
-  svg += `<text x="${L - 4}" y="${T + 8}" text-anchor="end" class="nerd-svg__t">${num(max, 0)}</text>`;
+  const monthFmt = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t(lang, 'nerd.asym.title'))}" class="nerd-svg">`;
+  for (let v = 0; v <= max; v += step) {
+    svg += `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="var(--color-border)"${v ? ' stroke-dasharray="3 3"' : ''}/>`;
+    svg += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="nerd-svg__t">${v}</text>`;
+  }
   rows.forEach((r, i) => {
     const cx = L + slot * i + slot / 2;
     const n = r.north ?? 0;
     const s = r.south ?? 0;
-    svg += `<rect x="${cx - bw}" y="${y(n)}" width="${bw}" height="${y(0) - y(n)}" fill="var(--c-north)"><title>${esc(t(lang, 'nerd.north'))}: ${num(r.north)}</title></rect>`;
-    svg += `<rect x="${cx}" y="${y(s)}" width="${bw}" height="${y(0) - y(s)}" fill="var(--c-south)"><title>${esc(t(lang, 'nerd.south'))}: ${num(r.south)}</title></rect>`;
-    svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle" class="nerd-svg__t">${esc(r.month.slice(2))}</text>`;
+    svg += `<rect x="${cx - bw - 1}" y="${y(n)}" width="${bw}" height="${y(0) - y(n)}" rx="2" fill="var(--c-north)"><title>${esc(t(lang, 'nerd.north'))}: ${num(r.north)} ${t(lang, 'nerd.min')}</title></rect>`;
+    svg += `<rect x="${cx + 1}" y="${y(s)}" width="${bw}" height="${y(0) - y(s)}" rx="2" fill="var(--c-south)"><title>${esc(t(lang, 'nerd.south'))}: ${num(r.south)} ${t(lang, 'nerd.min')}</title></rect>`;
+    const label = /^\d{4}-\d{2}$/.test(r.month) ? monthFmt.format(new Date(`${r.month}-15T00:00:00Z`)) : r.month.slice(2);
+    svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle" class="nerd-svg__t">${esc(label)}</text>`;
   });
-  $('nerd-asym').innerHTML =
+  host.innerHTML =
     svg + '</svg><p class="nerd-legend"><span style="--c:var(--c-north)">' + esc(t(lang, 'nerd.north')) +
     '</span><span style="--c:var(--c-south)">' + esc(t(lang, 'nerd.south')) + '</span></p>';
 }
@@ -137,8 +156,8 @@ function renderClosures(raw: Stats['closures']) {
     return;
   }
   $('nerd-closures').innerHTML =
-    `<table class="nerd-table"><thead><tr><th>${esc(t(lang, 'nerd.closures.reason'))}</th><th>${esc(t(lang, 'nerd.closures.count'))}</th><th>${esc(t(lang, 'nerd.closures.hours'))}</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr><td>${esc(reasonLabel(r))}</td><td>${r.count}</td><td>${num(r.hours)}</td></tr>`).join('') +
+    `<table class="nerd-table"><thead><tr><th>${esc(t(lang, 'nerd.closures.reason'))}</th><th class="num">${esc(t(lang, 'nerd.closures.count'))}</th><th class="num">${esc(t(lang, 'nerd.closures.hours'))}</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${esc(reasonLabel(r))}</td><td class="num">${r.count}</td><td class="num">${fixed(r.hours)}</td></tr>`).join('') +
     '</tbody></table>';
 }
 
@@ -178,7 +197,7 @@ function renderForecastVsReality(last7d: Stats['last7d']) {
   const real = (p: (typeof pts)[number]) => p.real[portal];
   const fore = (p: (typeof pts)[number]) => (portal === 'north' ? p.f?.n : p.f?.s);
 
-  const W = 720, H = 240, L = 40, B = 28, T = 10;
+  const W = widthOf(host), H = W < 500 ? 200 : 240, L = 34, B = 26, T = 22;
   const t0 = pts[0].ms;
   const t1 = pts[pts.length - 1].ms;
   const rawMax = Math.max(10, ...pts.map((p) => Math.max(real(p) ?? 0, fore(p) ?? 0)));
@@ -201,30 +220,41 @@ function renderForecastVsReality(last7d: Stats['last7d']) {
   let axes = '';
   for (let v = 0; v <= max; v += step) {
     axes += `<line x1="${L}" y1="${y(v)}" x2="${W}" y2="${y(v)}" stroke="var(--color-border)"/>`;
-    axes += `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end" class="nerd-svg__t">${v}</text>`;
+    axes += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="nerd-svg__t">${v}</text>`;
   }
-  axes += `<text x="4" y="${T + 2}" class="nerd-svg__t">${esc(t(lang, 'nerd.min'))}</text>`;
-  // Day ticks at Swiss-local midnights.
-  const dayFmtShort = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric' });
+  axes += `<text x="${L - 6}" y="12" text-anchor="end" class="nerd-svg__t">${esc(t(lang, 'nerd.min'))}</text>`;
+  // Day ticks at Swiss-local midnights; each label is centred in its day and
+  // dropped when the (partial) day is too narrow to hold it.
   const dayKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' });
+  const starts: number[] = [];
   let lastDay = '';
   for (const p of pts) {
     const dk = dayKey.format(p.ms);
     if (dk === lastDay) continue;
     lastDay = dk;
-    axes += `<line x1="${x(p.ms)}" y1="${T}" x2="${x(p.ms)}" y2="${y(0)}" stroke="var(--color-border)" stroke-dasharray="2 3"/>`;
-    axes += `<text x="${x(p.ms) + 3}" y="${H - 8}" class="nerd-svg__t">${esc(dayFmtShort.format(p.ms))}</text>`;
+    starts.push(p.ms);
   }
+  const perDay = (W - L) / Math.max(1, starts.length);
+  const dayFmtShort = new Intl.DateTimeFormat(locale, perDay < 70
+    ? { timeZone: 'Europe/Zurich', weekday: 'short' }
+    : { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric' });
+  starts.forEach((ms, i) => {
+    const x0 = x(ms);
+    const x1 = i + 1 < starts.length ? x(starts[i + 1]) : W - 6;
+    if (i > 0) axes += `<line x1="${x0}" y1="${T}" x2="${x0}" y2="${y(0)}" stroke="var(--color-border)" stroke-dasharray="2 3"/>`;
+    if (x1 - x0 >= 34) axes += `<text x="${(x0 + x1) / 2}" y="${H - 8}" text-anchor="middle" class="nerd-svg__t">${esc(dayFmtShort.format(ms).replace(/\.$/, ''))}</text>`;
+  });
 
   const btn = (k: 'north' | 'south') =>
     `<button type="button" class="nerd__btn nerd__btn--toggle" data-fvr="${k}" aria-pressed="${k === portal}">${esc(portalName(k))}</button>`;
   host.innerHTML =
     `<div class="nerd-toggle" role="group" aria-label="${esc(t(lang, 'nerd.fvr.toggle'))}">${btn('north')}${btn('south')}</div>` +
-    `<svg viewBox="0 0 ${W} ${H}" class="nerd-svg" role="img" aria-label="${esc(t(lang, 'nerd.fvr.title'))} – ${esc(portalName(portal))}">` +
+    `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="nerd-svg" role="img" aria-label="${esc(t(lang, 'nerd.fvr.title'))} – ${esc(portalName(portal))}">` +
     axes +
     `<path d="${path(fore)}" fill="none" stroke="var(--color-text-muted)" stroke-width="2" stroke-dasharray="6 4"/>` +
     `<path d="${path(real)}" fill="none" stroke="var(--c-${portal})" stroke-width="2.5" stroke-linejoin="round"/>` +
-    '</svg>';
+    '</svg>' +
+    `<p class="nerd-legend nerd-legend--dash"><span class="nerd-legend__line" style="--c:var(--c-${portal})">${esc(t(lang, 'nerd.fvr.measured'))}</span><span style="--c:var(--color-text-muted)">${esc(t(lang, 'nerd.fvr.forecast'))}</span></p>`;
   host.querySelectorAll<HTMLButtonElement>('button[data-fvr]').forEach((b) =>
     b.addEventListener('click', () => {
       fvrPortal = b.dataset.fvr === 'north' ? 'north' : 'south';
@@ -257,8 +287,11 @@ async function renderTrain() {
   try {
     const c = await fetchJson<{ departure?: string; duration?: string }>('/api/train.php');
     if (!c?.departure) return;
-    const live = await fetchJson<{ tunnel?: { north?: { waitMinutes: number | null } } }>('/api/gotthard.php');
-    const wait = live?.tunnel?.north?.waitMinutes ?? null;
+    const live = await fetchJson<{ tunnel?: { status?: string; north?: { queueKm: number | null; waitMinutes: number | null } } }>('/api/gotthard.php');
+    const north = live?.tunnel?.north;
+    // No queue reported while the tunnel is open means no wait, not "unknown".
+    const noQueue = north !== undefined && !north.queueKm && live?.tunnel?.status !== 'closed' && live?.tunnel?.status !== 'unknown';
+    const wait = north?.waitMinutes ?? (noQueue ? 0 : null);
     const dur = String(c.duration ?? '').replace(/^\d+d/, '').split(':');
     const time = new Date(c.departure).toLocaleTimeString(locale, { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' });
     $('nerd-train-body').innerHTML =
@@ -327,7 +360,8 @@ async function renderHolidays(hourly: Hourly) {
     if (!byCountry) return;
     const lists = HOLIDAY_COUNTRIES.map((c) => byCountry[c.code] ?? []);
 
-    const W = 720, T = 20, barH = 90, bandH = 10, gap = 4, L = 4;
+    $('nerd-holidays').hidden = false; // measurable width before drawing
+    const W = widthOf($('nerd-holidays-chart')), T = 20, barH = 90, bandH = 10, gap = 4, L = 4;
     const H = T + barH + 16 + HOLIDAY_COUNTRIES.length * (bandH + gap) + 14;
     const slot = (W - L) / days.length;
     const avgs = days.map((d) => perDay.get(d)!.sum / perDay.get(d)!.n);
@@ -336,7 +370,7 @@ async function renderHolidays(hourly: Hourly) {
       const i = days.findIndex((d) => d >= iso);
       return L + slot * (i === -1 ? days.length : i);
     };
-    let svg = `<svg viewBox="0 0 ${W} ${H}" class="nerd-svg" role="img" aria-label="${esc(t(lang, 'nerd.holidays.title'))}">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="nerd-svg" role="img" aria-label="${esc(t(lang, 'nerd.holidays.title'))}">`;
     avgs.forEach((a, i) => {
       const h = (barH * a) / max;
       svg += `<rect x="${L + slot * i + 1}" y="${T + barH - h}" width="${Math.max(1, slot - 2)}" height="${h}" fill="var(--color-accent)" opacity="0.85"><title>${days[i]} – ${esc(t(lang, 'nerd.holidays.avg'))}: ${num(a)} ${t(lang, 'nerd.min')}</title></rect>`;
@@ -344,7 +378,7 @@ async function renderHolidays(hourly: Hourly) {
     svg += `<text x="${L}" y="12" class="nerd-svg__t">${num(max, 0)} ${t(lang, 'nerd.min')}</text>`;
     HOLIDAY_COUNTRIES.forEach((c, ci) => {
       const y = T + barH + 16 + ci * (bandH + gap);
-      svg += `<text x="${W - 2}" y="${y + 8}" text-anchor="end" class="nerd-svg__t">${c.code}</text>`;
+      svg += `<text x="${W - 2}" y="${y + 9}" text-anchor="end" class="nerd-svg__t">${c.code}</text>`;
       // Regional ranges overlap: merge them so bands don't stack their opacity.
       const merged: { startDate: string; endDate: string }[] = [];
       for (const h of [...lists[ci]].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
@@ -358,7 +392,8 @@ async function renderHolidays(hourly: Hourly) {
         if (x2 > x1) svg += `<rect x="${x1}" y="${y}" width="${x2 - x1}" height="${bandH}" rx="2" fill="${c.color}" opacity="0.85"><title>${c.code}: ${h.startDate} – ${h.endDate}</title></rect>`;
       }
     });
-    svg += `<text x="${L}" y="${H - 2}" class="nerd-svg__t">${from}</text><text x="${W - 2}" y="${H - 2}" text-anchor="end" class="nerd-svg__t">${to}</text></svg>`;
+    const dLabel = (iso: string) => dayFmt(iso);
+    svg += `<text x="${L}" y="${H - 2}" class="nerd-svg__t">${esc(dLabel(from))}</text><text x="${W - 2}" y="${H - 2}" text-anchor="end" class="nerd-svg__t">${esc(dLabel(to))}</text></svg>`;
     $('nerd-holidays-chart').innerHTML = svg;
     $('nerd-holidays').hidden = false;
   } catch {
@@ -424,16 +459,17 @@ async function main() {
     $('nerd-empty').hidden = false;
     return;
   }
+  $('nerd-body').hidden = false; // before rendering: charts size themselves to the card width
   renderHeatmap('nerd-heat-north', s.heatmap.north);
   renderHeatmap('nerd-heat-south', s.heatmap.south);
   renderRecords(s.records);
   renderAsymmetry(s.asymmetry);
   $('nerd-mpk').innerHTML =
-    row(t(lang, 'nerd.north'), `${num(s.minutesPerKm.north)} ${t(lang, 'nerd.min')}/km`) +
-    row(t(lang, 'nerd.south'), `${num(s.minutesPerKm.south)} ${t(lang, 'nerd.min')}/km`);
+    row(t(lang, 'nerd.north'), `${fixed(s.minutesPerKm.north)} ${t(lang, 'nerd.min')}/km`) +
+    row(t(lang, 'nerd.south'), `${fixed(s.minutesPerKm.south)} ${t(lang, 'nerd.min')}/km`);
   $('nerd-dyn').innerHTML =
-    row(t(lang, 'nerd.dyn.up'), num(s.jamDynamics.buildUpKmPerHour)) +
-    row(t(lang, 'nerd.dyn.down'), num(s.jamDynamics.dissolveKmPerHour));
+    row(t(lang, 'nerd.dyn.up'), fixed(s.jamDynamics.buildUpKmPerHour)) +
+    row(t(lang, 'nerd.dyn.down'), fixed(s.jamDynamics.dissolveKmPerHour));
   renderClosures(s.closures);
   const q = s.dataQuality;
   $('nerd-quality').innerHTML =
@@ -442,11 +478,24 @@ async function main() {
     row(t(lang, 'nerd.quality.gaps'), num(q.gaps, 0));
   renderForecastVsReality(s.last7d);
   $('nerd-csv').addEventListener('click', () => downloadCsv(s));
-  $('nerd-body').hidden = false;
   if (s.correlations) renderCorrelations(s.correlations);
   void renderTrain();
   if (s.weatherNow) renderWeatherNow(s.weatherNow);
   void renderHolidays(s.hourly30d ?? []);
+
+  // Charts are drawn at the card's pixel width; redraw when it changes.
+  let lastW = window.innerWidth;
+  let timer = 0;
+  window.addEventListener('resize', () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (window.innerWidth === lastW) return;
+      lastW = window.innerWidth;
+      renderAsymmetry(s.asymmetry);
+      renderForecastVsReality(s.last7d);
+      void renderHolidays(s.hourly30d ?? []);
+    }, 150);
+  });
 }
 
 void main();

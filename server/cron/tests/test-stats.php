@@ -45,6 +45,15 @@ $checks = [
     'hourly30d has 2 hourly buckets'              => count($s['hourly30d']) === 2,
 ];
 
+// Stale reports: a 1 km south queue stuck for 4 h overnight counts only for its first 2 h.
+$stale = [];
+for ($i = 0; $i <= 48; $i++) { // every 5 min, 00:00-04:00 UTC
+    $stale[] = row((new DateTimeImmutable('2026-08-04 00:00:00', new DateTimeZone('UTC')))->modify('+' . ($i * 5) . ' minutes')->format('Y-m-d H:i:s'), 'open', null, null, null, 1.0, 10);
+}
+$st = (new StatsCalculator())->compute($stale, $now0);
+$checks['stale 1 km report stops counting after 2 h of no change'] = $st['records']['worstDay']['queueHours'] <= 2.1 && $st['records']['worstDay']['queueHours'] >= 1.9;
+$checks['stale report does not feed the heatmap (05 Swiss = 03 UTC, zeroed)'] = $st['heatmap']['south'][1][5] === 0.0;
+
 // Correlations: south follows north by 2 hours over 20 days of synthetic hours.
 $rows2 = [];
 $base = new DateTimeImmutable('2026-08-03 00:00:00', new DateTimeZone('UTC'));
