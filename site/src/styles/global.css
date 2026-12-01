@@ -696,6 +696,14 @@ details.table-toggle > summary::-webkit-details-marker { display: none; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) { --hist-1: #d0d3da; --hist-2: #a4a7ae; --hist-3: #787b82; }
 }
+/* The tooltip uses the inverse surface, so its line markers need the other theme's greys. */
+.fchart__tooltip { --hist-1: #d0d3da; --hist-2: #a4a7ae; --hist-3: #787b82; }
+:root[data-theme='dark'] .fchart__tooltip { --hist-1: #4a4d55; --hist-2: #7c7f87; --hist-3: #a9acb3; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .fchart__tooltip { --hist-1: #4a4d55; --hist-2: #7c7f87; --hist-3: #a9acb3; }
+}
+.fchart__tt-hist { display: flex; align-items: center; gap: 6px; }
+.fchart__tt-line { width: 14px; border-top: 2px solid; flex: none; }
 
 .trend-icon { display: none; }
 .trend-badge[data-direction='up'] .trend-icon--up,

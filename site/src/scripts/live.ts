@@ -618,7 +618,7 @@ function bindForecastChartHover(svg: SVGSVGElement) {
 
     let sub = meas !== null ? `<div class="fchart__tt-sub">${measWord}: ${Math.round(meas)} ${unit}</div>` : '';
     sub += chart.historic
-      .map(h => `<div class="fchart__tt-sub" style="color:${h.color}">${isoDateLabel(h.isoDate)}: ${Math.round(h.values[idx])} ${unit}</div>`)
+      .map(h => `<div class="fchart__tt-sub fchart__tt-hist"><span class="fchart__tt-line" style="border-color:${h.color}"></span>${isoDateLabel(h.isoDate)}: ${Math.round(h.values[idx])} ${unit}</div>`)
       .join('');
 
     // Show the forecast as a typical→busy-day range (e.g. "45–120 min").
