@@ -3,6 +3,7 @@ import StatusHero from './StatusHero.astro';
 import PlannedClosureBanner from './PlannedClosureBanner.astro';
 import PortalCard from './PortalCard.astro';
 import PassCard from './PassCard.astro';
+import TrafficMap from './TrafficMap.astro';
 import TrendChart from './TrendChart.astro';
 import ForecastChart from './ForecastChart.astro';
 import DiversionSection from './DiversionSection.astro';
@@ -32,6 +33,7 @@ const { lang, data, history, northTrend, southTrend } = Astro.props;
     <PortalCard lang={lang} side="south" portal={data.tunnel.south} trend={southTrend} history={history} />
     <PassCard lang={lang} pass={data.pass} />
   </div>
+  <TrafficMap lang={lang} data={data} />
   <div class="split">
     <div class="split__main"><ForecastChart lang={lang} /></div>
     <div class="split__side">

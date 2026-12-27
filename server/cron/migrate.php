@@ -34,6 +34,7 @@ $columns = [
         'closure_reason'   => "closure_reason VARCHAR(200) DEFAULT NULL COMMENT 'Ursache of an active full tunnel closure' AFTER tunnel_status",
         'planned_closures' => "planned_closures TEXT DEFAULT NULL COMMENT 'JSON array of upcoming tunnel closures' AFTER pass_note",
         'pass_source'      => "pass_source VARCHAR(30) DEFAULT NULL COMMENT 'datex or alpen-paesse.ch' AFTER pass_note",
+        'approach_reports' => "approach_reports TEXT DEFAULT NULL COMMENT 'JSON of active A2/A4 reports by section' AFTER planned_closures",
     ],
 ];
 

@@ -16,7 +16,7 @@
 
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(__dir, '../public/data');
@@ -136,7 +136,7 @@ function getFirstValue(record) {
   const { open, close } = tagRe('value');
   const re = new RegExp(`${open}([^<]{5,})${close}`, 'i');
   const m = commentBlock[0].match(re);
-  return m ? decodeXmlEntities(m[1].trim()).slice(0, 200) : null;
+  return m ? decodeXmlEntities(m[1].trim()) : null;
 }
 
 function containsAny(text, keywords) {
@@ -167,8 +167,49 @@ function extractClosureWindow(record) {
 // Parser
 // ---------------------------------------------------------------------------
 
-function parseXml(xml) {
+function queueLengthKm(record, text, isJam) {
+  const meters = parseFloat(getText(record, 'queueLength') ?? getText(record, 'length'));
+  if (meters > 0) return Math.round(meters / 100) / 10;
+  // Only jam reports use the [km] length for a queue. It also occurs in roadworks.
+  const bracket = isJam && text.match(/\[km\]\s*(\d+(?:[.,]\d+)?)/i);
+  const match = bracket || text.match(/(\d+(?:[.,]\d+)?)\s?km\b/ui);
+  return match ? parseFloat(match[1].replace(',', '.')) : null;
+}
+
+// Mirror TrafficParser for the optional local feed. Only the location in the
+// public comment counts, not a diversion or an embedded location dictionary.
+function approachSection(comment) {
+  const location = comment.split('sachlage:', 1)[0];
+  const a2 = location.match(/\ba2\b.*?\b(sonnenberg|seelisberg)(?:[ -]?tunnel)?\b/u);
+  if (a2) return a2[1];
+  if (/\ba4\b/u.test(location) && (/\b(?:axen(?:strasse|straße|fluh|berg)?|sisikon|tellsplatte)\b/u.test(location)
+    || (location.includes('brunnen') && location.includes('flüelen')))) return 'axen';
+  return null;
+}
+
+function addApproachReport(reports, section, record, comment) {
+  if (/aufgehoben|aufhebung|révoqué|revoqué|revocato|annullato/.test(comment)
+    || getText(record, 'validityStatus')?.toLowerCase() === 'suspended') return;
+  const { from, to } = extractClosureWindow(record);
+  const now = Date.now();
+  if ((from !== null && from > now) || (to !== null && to < now)) return;
+  if (/sachlage:\s*(?:tunnel|strecke|strasse|straße|fahrbahn) gesperrt\b/u.test(comment)) {
+    reports[section] = { status: 'closed', queueKm: null };
+    return;
+  }
+  const previous = reports[section];
+  if (previous?.status === 'closed') return;
+  if (!/sachlage: stau|stockender verkehr/.test(comment)
+    && !/^(stationarytraffic|queuingtraffic)$/i.test(getText(record, 'abnormalTrafficType'))) return;
+  const queueKm = queueLengthKm(record, comment, true);
+  const version = Date.parse(getText(record, 'situationRecordVersionTime'));
+  if (queueKm !== null && queueKm <= 1 && now - version > 2 * 3600_000) return;
+  if (!previous || queueKm > previous.queueKm) reports[section] = { status: 'congested', queueKm };
+}
+
+export function parseXml(xml) {
   const records = extractRecords(xml);
+  const approachReports = {};
 
   let northKm = 0, northMin = 0, northCause = null, northClosures = [];
   let southKm = 0, southMin = 0, southCause = null, southClosures = [];
@@ -177,14 +218,20 @@ function parseXml(xml) {
   let plannedClosures = [];
 
   for (const record of records) {
+    const publicComment = getFirstValue(record) ?? '';
+    const comment = publicComment.toLowerCase();
+    const section = approachSection(comment);
+    if (section) {
+      addApproachReport(approachReports, section, record, comment);
+      continue;
+    }
     const text = record.toLowerCase();
     const isPass = containsAny(text, PASS_KEYWORDS);
     const isTunnel = containsAny(text, TUNNEL_KEYWORDS);
 
     if (!isPass && !isTunnel && !isTunnelApproachJam(record)) continue;
 
-
-if (isPass) {
+    if (isPass) {
       if (containsAny(text, ['gesperrt', 'geschlossen', 'closed', 'wintersperre'])) {
         pass.status = 'closed';
       } else if (containsAny(text, ['eingeschränkt', 'restricted', 'einspurig', 'wechselseitig', 'fahrbahnverengung', 'baustelle', 'lichtsignalanlage'])) {
@@ -192,7 +239,7 @@ if (isPass) {
       } else if (pass.status === 'unknown') {
         pass.status = 'open';
       }
-      pass.note = getFirstValue(record) ?? pass.note;
+      pass.note = publicComment.slice(0, 200) || pass.note;
       continue;
     }
 
@@ -246,29 +293,7 @@ if (isPass) {
       else { if (!northClosures.includes(closure)) northClosures.push(closure); }
     }
 
-    // Queue length — try XML element first, then ASTRA text formats.
-    // ASTRA embeds queue as "Länge [km] 1.0" (number AFTER the unit label),
-    // not as a bare "1.0 km" string.
-    let queueKm = null;
-    const qlRaw = getText(record, 'queueLength') ?? getText(record, 'length');
-    if (qlRaw) {
-      const meters = parseFloat(qlRaw);
-      if (meters > 0) queueKm = Math.round(meters / 100) / 10;
-    }
-    // Only extract [km] values from jam records ("Stau"/"bouchon"/"colonna").
-    // Construction records ("Baustelle") also use "Länge [km] X" for zone
-    // length, which is not a traffic queue.
-    const isJam = /\bstau\b|\bbouchon\b|\bcolonna\b/i.test(record);
-    if (isJam && queueKm === null) {
-      // "Stau Länge [km] 1.0" / "bouchon longueur [km] 1.0"
-      const bracketKm = record.match(/\[km\]\s*(\d+(?:[.,]\d+)?)/i);
-      if (bracketKm) queueKm = parseFloat(bracketKm[1].replace(',', '.'));
-    }
-    if (queueKm === null) {
-      // Fallback: bare "1.0 km" anywhere in the text
-      const inlineKm = record.match(/(\d+(?:[.,]\d+)?)\s?km\b/ui);
-      if (inlineKm) queueKm = parseFloat(inlineKm[1].replace(',', '.'));
-    }
+    const queueKm = queueLengthKm(record, record, isJamRecord);
 
     // Wait time — try XML element first, then ASTRA text format.
     // ASTRA embeds delay as "Zeitverlust Anz. [min] 10".
@@ -320,7 +345,7 @@ if (isPass) {
     ? 'congested'
     : 'open';
 
-  return { tunnel: { status, north, south, plannedClosures }, pass };
+  return { tunnel: { status, north, south, plannedClosures }, pass, approachReports };
 }
 
 // ---------------------------------------------------------------------------
@@ -438,20 +463,22 @@ async function fetchAndWrite(token) {
 // Entry point
 // ---------------------------------------------------------------------------
 
-const token = loadToken();
-if (!token) {
-  console.error(
-    'Error: DATEX_API_TOKEN not set.\n' +
-    'Create site/.env with:\n' +
-    '  DATEX_API_TOKEN=your_token_here\n\n' +
-    'Get a free token at https://api-manager.opentransportdata.swiss/'
-  );
-  process.exit(1);
-}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const token = loadToken();
+  if (!token) {
+    console.error(
+      'Error: DATEX_API_TOKEN not set.\n' +
+      'Create site/.env with:\n' +
+      '  DATEX_API_TOKEN=your_token_here\n\n' +
+      'Get a free token at https://api-manager.opentransportdata.swiss/'
+    );
+    process.exit(1);
+  }
 
-await fetchAndWrite(token);
+  await fetchAndWrite(token);
 
-if (process.argv.includes('--watch')) {
-  console.log(`Watching: refetching every ${POLL_MS / 1000}s (Ctrl+C to stop)`);
-  setInterval(() => fetchAndWrite(token), POLL_MS);
+  if (process.argv.includes('--watch')) {
+    console.log(`Watching: refetching every ${POLL_MS / 1000}s (Ctrl+C to stop)`);
+    setInterval(() => fetchAndWrite(token), POLL_MS);
+  }
 }

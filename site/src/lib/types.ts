@@ -12,6 +12,12 @@ export interface PassStatus {
   note: string | null;
 }
 
+export type ApproachRoad = 'axen' | 'sonnenberg' | 'seelisberg';
+export interface ApproachReport {
+  status: 'closed' | 'congested';
+  queueKm: number | null;
+}
+
 /** An announced, not-yet-active tunnel closure (e.g. a night-time special transport). */
 export interface ClosureWindow {
   from: string;
@@ -22,6 +28,8 @@ export interface ClosureWindow {
 export interface GotthardData {
   updated: string | null;
   source: string;
+  /** Only active reports. Absence doesn't establish that the road is clear. */
+  approachReports?: Partial<Record<ApproachRoad, ApproachReport>>;
   tunnel: {
     status: RoadStatus;
     /** Ursache of an active full tunnel closure (e.g. "Pannenfahrzeug"), else null. */

@@ -55,7 +55,7 @@ final class TrafficParser
     }
 
     /**
-     * @return array{tunnel: array, pass: array, debug: array, recordCount: int}
+     * @return array{tunnel: array, pass: array, approachReports: array, debug: array, recordCount: int}
      */
     public function parse(string $xml): array
     {
@@ -96,6 +96,7 @@ final class TrafficParser
         $tunnelClosed = false;
         $closureReason = null;
         $plannedClosures = [];
+        $approachReports = [];
         $debugMatches = [];
 
         if ($records !== false) {
@@ -112,6 +113,19 @@ final class TrafficParser
 
                 // Skip withdrawn messages, and anything not in effect right now.
                 if (self::containsAny($c, self::RESCINDED_TOKENS)) {
+                    continue;
+                }
+
+                // A disruption on the A2/A4 north of Altdorf belongs only on
+                // the map, even if the message recommends a Gotthard detour.
+                $section = self::approachSection($c);
+                if ($section !== null) {
+                    $report = $this->approachReport($xpath, $record, $comment, $now);
+                    $previous = $approachReports[$section] ?? null;
+                    if ($report !== null && ($previous === null || $report['status'] === 'closed'
+                        || ($previous['status'] !== 'closed' && $report['queueKm'] > $previous['queueKm']))) {
+                        $approachReports[$section] = $report;
+                    }
                     continue;
                 }
 
@@ -196,11 +210,7 @@ final class TrafficParser
                 // Only real jams: "Sachlage: Stau" / "stockender Verkehr" or the
                 // structured abnormalTrafficType. Excludes roadworks ("Baustelle,
                 // Länge [km] …") which reuse the same length wording.
-                $abnormal = mb_strtolower(self::firstValue($xpath, $record, 'abnormalTrafficType'));
-                $isQueue = str_contains($c, 'sachlage: stau')
-                    || str_contains($c, 'stockender verkehr')
-                    || in_array($abnormal, ['stationarytraffic', 'queuingtraffic'], true);
-                if (!$isQueue) {
+                if (!self::isQueue($xpath, $record, $c)) {
                     continue;
                 }
 
@@ -265,9 +275,53 @@ final class TrafficParser
                 'plannedClosures' => $plannedClosures,
             ],
             'pass' => $pass,
+            'approachReports' => $approachReports,
             'debug' => $debugMatches,
             'recordCount' => $recordCount,
         ];
+    }
+
+    private static function isQueue(DOMXPath $xpath, DOMElement $record, string $c): bool
+    {
+        $abnormal = mb_strtolower(self::firstValue($xpath, $record, 'abnormalTrafficType'));
+        return str_contains($c, 'sachlage: stau') || str_contains($c, 'stockender verkehr')
+            || in_array($abnormal, ['stationarytraffic', 'queuingtraffic'], true);
+    }
+
+    /** Match the location before Sachlage, never a diversion mentioned later. */
+    private static function approachSection(string $c): ?string
+    {
+        $location = explode('sachlage:', $c, 2)[0];
+        if (preg_match('/\ba2\b.*?\b(sonnenberg|seelisberg)(?:[ -]?tunnel)?\b/u', $location, $m)) {
+            return $m[1];
+        }
+        if (preg_match('/\ba4\b/u', $location)
+            && (preg_match('/\b(?:axen(?:strasse|straße|fluh|berg)?|sisikon|tellsplatte)\b/u', $location)
+                || (str_contains($location, 'brunnen') && str_contains($location, 'flüelen')))) {
+            return 'axen';
+        }
+        return null;
+    }
+
+    /** @return array{status: string, queueKm: ?float}|null */
+    private function approachReport(DOMXPath $xpath, DOMElement $record, string $comment, DateTimeImmutable $now): ?array
+    {
+        $validity = mb_strtolower(self::firstValue($xpath, $record, 'validityStatus'));
+        if (!self::isActiveNow($xpath, $record, $validity, $now)) {
+            return null;
+        }
+        $c = mb_strtolower(self::germanPart($comment));
+        if (preg_match('/sachlage:\s*(?:tunnel|strecke|strasse|straße|fahrbahn) gesperrt\b/u', $c)) {
+            [$from, $to] = self::extractWindow($xpath, $record, $comment);
+            return self::isClosureActiveNow($xpath, $record, $from, $to, $now)
+                ? ['status' => 'closed', 'queueKm' => null] : null;
+        }
+        if (!self::isQueue($xpath, $record, $c)) {
+            return null;
+        }
+        $km = self::extractQueueKm($xpath, $record, $c);
+        return $this->isStaleMinorQueue($xpath, $record, $km, $now)
+            ? null : ['status' => 'congested', 'queueKm' => $km];
     }
 
     /**
