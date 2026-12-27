@@ -104,7 +104,7 @@ function profilesFor(dow: number): { n: HProfile; s: HProfile } {
 
 // ─── Index → level ────────────────────────────────────────────────────────────
 
-function toLevel(idx: number): TrafficLevel {
+export function toLevel(idx: number): TrafficLevel {
   if (idx >= 6.5) return 'extreme';
   if (idx >= 3.5) return 'high';
   if (idx >= 1.5) return 'moderate';

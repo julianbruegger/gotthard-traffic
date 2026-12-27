@@ -12,40 +12,27 @@ const { lang, data } = Astro.props;
 const summary = buildSummary(data, lang);
 const label = statusLabel(data.tunnel.status, lang);
 const updatedHuman = formatUpdated(data.updated, lang);
-const prefix = lang === 'de' ? '' : '/en';
 ---
 
-<section class="hero" aria-labelledby="hero-heading">
-  <div class="hero__main">
-    <h1 id="hero-heading" class="hero__title">{t(lang, 'site.h1')}</h1>
-    <div class="hero__chips">
-      <span class="chip status-chip" id="status-badge" data-status={data.tunnel.status}>
-        <Icon name="check_circle" class="icon status-icon--open" />
-        <Icon name="warning" class="icon status-icon--congested" />
-        <Icon name="error" class="icon status-icon--restricted" />
-        <Icon name="block" class="icon status-icon--closed" />
-        <Icon name="help" class="icon status-icon--unknown" />
-        <span id="status-label"><!--SSR:status-label-->{label}<!--/SSR--></span>
-      </span>
-      <span class="chip chip--outline" id="hero-context" hidden><Icon name="event" size={18} /><span id="hero-context-label"></span></span>
-    </div>
-    <div aria-live="polite"><p class="hero__stale" id="hero-stale" hidden></p></div>
-    <p class="hero__headline" id="summary"><!--SSR:summary-->{summary}<!--/SSR--></p>
+<div class="board__sky">
+  <h1 id="hero-heading">{t(lang, 'site.h1')}</h1>
+  <div class="board__stamp" title={t(lang, 'hero.autoRefresh')}>
+    <Icon name="schedule" size={16} />
+    <span class="visually-hidden">{t(lang, 'hero.lastUpdated')}</span>
+    <time id="hero-updated" datetime={data.updated ?? ''}><!--SSR:updated-human-->{updatedHuman}<!--/SSR--></time>
   </div>
-  <div class="hero__side">
-    <p class="hero__meta">
-      <Icon name="schedule" size={18} />
-      <span>
-        {t(lang, 'hero.lastUpdated')}:
-        <time id="hero-updated" datetime={data.updated ?? ''}><!--SSR:updated-human-->{updatedHuman}<!--/SSR--></time>
-      </span>
-    </p>
-    <div class="refresh-bar" role="presentation" title={t(lang, 'hero.autoRefresh')}><div class="refresh-bar__fill" id="refresh-fill"></div></div>
-    <p>{t(lang, 'hero.autoRefresh')}</p>
-    <div class="hero__actions">
-      <a class="btn" href="#fchart-title"><Icon name="schedule" />{t(lang, 'leave.title')}</a>
-      <a class="btn" href="#traffic-map"><Icon name="map" />{t(lang, 'map.link')}</a>
-      <a class="btn" href={`${prefix}/forecasts`}><Icon name="calendar" />{t(lang, 'nav.forecast')}</a>
-    </div>
-  </div>
-</section>
+</div>
+<div class="board__status">
+  <span class="status-chip" id="status-badge" data-status={data.tunnel.status}>
+    <Icon name="check_circle" class="icon status-icon--open" />
+    <Icon name="warning" class="icon status-icon--congested" />
+    <Icon name="error" class="icon status-icon--restricted" />
+    <Icon name="block" class="icon status-icon--closed" />
+    <Icon name="help" class="icon status-icon--unknown" />
+    <span id="status-label"><!--SSR:status-label-->{label}<!--/SSR--></span>
+  </span>
+  <a href="#arrival-planner" id="plan-link" hidden><Icon name="schedule" size={17} />{lang === 'de' ? 'Planen' : 'Plan trip'}</a>
+  <a href="#traffic-map"><Icon name="map" size={17} />{t(lang, 'map.link')}</a>
+</div>
+<div aria-live="polite"><p class="hero__stale" id="hero-stale" hidden><!--SSR:board-warning--><!--/SSR--></p></div>
+<p class="board__summary" id="summary"><!--SSR:summary-->{summary}<!--/SSR--></p>

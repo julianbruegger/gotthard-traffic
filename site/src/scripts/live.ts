@@ -9,10 +9,11 @@ import { renderForecastWeek } from '../lib/forecast-days';
 import { OBSERVED_UPDATED_EVENT } from '../lib/observed-live';
 import { buildForecastChart, type ActualPoint, type Direction, type ForecastChartResult } from '../lib/forecast-chart';
 import { historicDatesForWeekday, historicDaySeries, historicMeta } from '../lib/historic-days';
-import { suggestDiversions } from '../lib/diversion';
+import { initJourney, renderJourney } from './journey';
 import type { GotthardData, HistoryPoint, ClosureWindow } from '../lib/types';
 import { dropIsolatedSpikes } from '../lib/history-clean';
 import { trafficMap } from '../lib/traffic-map';
+import emptySnapshot from '../data/sample-gotthard.json';
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -29,6 +30,20 @@ function setText(id: string, value: string) {
 function setAttr(id: string, attr: string, value: string) {
   const el = document.getElementById(id);
   if (el) el.setAttribute(attr, value);
+}
+
+function showWait(side: Direction, label: string) {
+  const el = document.getElementById(`${side}-wait`);
+  if (!el) return;
+  const unit = t(lang, 'portal.minutes');
+  if (!label.endsWith(' ' + unit)) {
+    el.textContent = label;
+    return;
+  }
+  const suffix = document.createElement('span');
+  suffix.className = 'board__unit';
+  suffix.textContent = unit;
+  el.replaceChildren(label.slice(0, -unit.length), suffix);
 }
 
 function escapeHtml(s: string): string {
@@ -109,29 +124,25 @@ function renderData(data: GotthardData) {
   for (const side of ['north', 'south'] as const) {
     // Stale readings must not be shown as current: blank the figures.
     const portal = isFresh ? { ...data.tunnel[side], ...portalFigures(data, side, now) } : { queueKm: null, waitMinutes: null, cause: null, closures: [] as string[] };
-    const closedNoWait = isFresh && data.tunnel.status === 'closed' && portal.waitMinutes === null;
+    const closed = isFresh && data.tunnel.status === 'closed';
     setText(`${side}-queue`, formatQueue(portal.queueKm, lang));
-    setText(`${side}-wait`, closedNoWait ? statusLabel('closed', lang) : formatWait(portal, lang, !isFresh));
+    showWait(side, closed ? statusLabel('closed', lang) : formatWait(portal, lang, !isFresh));
     setText(`${side}-cause`, portal.cause ?? '');
     document.getElementById(`${side}-cause-row`)?.toggleAttribute('hidden', !portal.cause);
     // Queue meter: 0–15 km track (longer queues pin the bar full).
     const meter = document.getElementById(`${side}-meter`);
     if (meter) meter.style.width = `${Math.min(100, Math.max(0, ((portal.queueKm ?? 0) / 15) * 100)).toFixed(1)}%`;
-    const free = isFresh && data.tunnel.status !== 'closed' && (!portal.queueKm || portal.queueKm <= 0);
+    const free = isFresh && data.tunnel.status !== 'closed' && portal.queueKm === 0;
     document.getElementById(`${side}-free`)?.toggleAttribute('hidden', !free);
     renderClosures(side, portal.closures);
   }
 
-  setAttr('pass-badge', 'data-status', data.pass.status);
-  setText('pass-status-label', passStatusLabel(data.pass.status, lang));
-  setText('pass-note', data.pass.note ?? '');
-  document.getElementById('pass-note-row')?.toggleAttribute('hidden', !data.pass.note);
-
-  // Restart the 60 s refresh bar so it tracks the real poll cycle.
-  const fill = document.getElementById('refresh-fill');
-  if (fill) { fill.style.animation = 'none'; void fill.offsetWidth; fill.style.animation = ''; }
-
-  renderPlannedClosures(data.tunnel.plannedClosures);
+  const pass = isFresh ? data.pass : { status: 'unknown' as const, note: null };
+  setAttr('pass-badge', 'data-status', pass.status);
+  setText('pass-status-label', passStatusLabel(pass.status, lang));
+  setText('pass-note', pass.note ?? '');
+  document.getElementById('pass-note-row')?.toggleAttribute('hidden', !pass.note);
+  renderPlannedClosures(isFresh ? data.tunnel.plannedClosures : []);
 
   setText('footer-source', data.source);
 }
@@ -371,17 +382,27 @@ function updatePortalToggle() {
   document.getElementById('fchart-section')?.setAttribute('data-direction', fchartDirection);
 }
 
+function redrawJourney() {
+  renderJourney(lang, fchartDirection, lastData);
+}
+
 function bindPortalToggle() {
-  document.getElementById('fchart-portal-north')?.addEventListener('click', () => {
-    fchartDirection = 'north';
+  function selectPortal(side: Direction) {
+    fchartDirection = side;
     updatePortalToggle();
+    redrawJourney();
     renderForecastChart(lastHistory);
-  });
-  document.getElementById('fchart-portal-south')?.addEventListener('click', () => {
-    fchartDirection = 'south';
-    updatePortalToggle();
-    renderForecastChart(lastHistory);
-  });
+    try { localStorage.setItem('gt-portal', side); } catch { /* storage disabled */ }
+  }
+  try {
+    if (localStorage.getItem('gt-portal') === 'south') fchartDirection = 'south';
+  } catch { /* use the default southbound approach */ }
+  for (const side of ['north', 'south'] as const) {
+    document.getElementById(`fchart-portal-${side}`)?.addEventListener('click', () => selectPortal(side));
+  }
+  initJourney(selectPortal, redrawJourney);
+  updatePortalToggle();
+  redrawJourney();
 }
 
 function renderForecastChart(history: HistoryPoint[]) {
@@ -539,18 +560,18 @@ function renderLeaveStrip() {
     })
     .join('');
 
-  // Quiet window: before the first and after the last hour that isn't "low".
-  const busy = day.hours.filter((h) => h[levelKey] !== 'low').map((h) => h.localHour);
-  if (busy.length === 0) {
-    win.textContent = lang === 'de' ? 'den ganzen Tag' : 'all day';
-  } else {
-    const first = busy[0];
-    const last = busy[busy.length - 1] + 1;
-    const parts: string[] = [];
-    if (first > 0) parts.push(`${lang === 'de' ? 'vor' : 'before'} ${pad2(first)}:00`);
-    if (last < 24) parts.push(`${lang === 'de' ? 'ab' : 'from'} ${pad2(last)}:00`);
-    win.textContent = parts.length ? parts.join(lang === 'de' ? ' oder ' : ' or ') : (lang === 'de' ? 'kaum ruhige Stunden' : 'hardly any quiet hours');
+  // On today's chart, omit windows that have already passed.
+  const fromHour = Math.max(0, nowHour);
+  const quiet = day.hours.filter(h => h.localHour >= fromHour && h[levelKey] === 'low');
+  const windows: string[] = [];
+  for (let i = 0; i < quiet.length; i++) {
+    const first = quiet[i].localHour;
+    while (i + 1 < quiet.length && quiet[i + 1].localHour === quiet[i].localHour + 1) i++;
+    const end = quiet[i].localHour + 1;
+    const start = first === nowHour ? (lang === 'de' ? 'jetzt' : 'now') : `${pad2(first)}:00`;
+    windows.push(`${start}–${pad2(end)}:00`);
   }
+  win.textContent = windows.join(', ') || (lang === 'de' ? 'kaum ruhige Stunden' : 'hardly any quiet hours');
 }
 
 // ─── Prediction chart hover ────────────────────────────────────────────────────
@@ -667,47 +688,6 @@ function bindForecastChartHover(svg: SVGSVGElement) {
   svg.style.touchAction = 'pan-y';
 }
 
-// ─── Diversion suggestions ─────────────────────────────────────────────────────
-
-function renderDiversions(data: GotthardData) {
-  const section = document.getElementById('diversion-section');
-  const list = document.getElementById('diversion-list');
-  const lead = document.getElementById('diversion-lead');
-  if (!section || !list || !lead) return;
-
-  const res = suggestDiversions(data, lang);
-  if (!res.trigger) {
-    section.setAttribute('hidden', '');
-    return;
-  }
-  section.removeAttribute('hidden');
-
-  lead.textContent = res.closed
-    ? (lang === 'de'
-        ? 'Gotthard-Strassentunnel gesperrt. Mögliche Ausweichrouten:'
-        : 'Gotthard road tunnel closed. Possible alternative routes:')
-    : (lang === 'de'
-        ? `Aktuell ca. ${res.worstWait} Min Wartezeit (${res.directionLabel}). Mögliche Ausweichrouten:`
-        : `Currently about ${res.worstWait} min wait (${res.directionLabel}). Possible alternative routes:`);
-
-  const recLabel = lang === 'de' ? 'Schneller als warten' : 'Faster than waiting';
-  const unit = lang === 'de' ? 'Min' : 'min';
-  const scale = Math.max(120, res.worstWait, ...res.routes.map(r => r.extraMinutes));
-  const bar = (cls: string, name: string, value: string, minutes: number, extra = '') => `<li class="diversion__row ${cls}">
-      <div class="diversion__row-head"><span class="diversion__row-name">${name}</span><span>${value}</span></div>
-      <div class="diversion__track" aria-hidden="true"><div class="diversion__fill" style="width:${((minutes / scale) * 100).toFixed(1)}%"></div></div>${extra}
-    </li>`;
-
-  const tunnelRow = res.closed
-    ? bar('diversion__row--off', t(lang, 'diversion.tunnel'), t(lang, 'status.closed'), 0)
-    : bar('diversion__row--tunnel', t(lang, 'diversion.tunnel'), `${res.worstWait} ${unit}`, res.worstWait);
-  list.innerHTML = tunnelRow + res.routes.map(r => {
-    const cls = `${r.recommended ? 'diversion__row--rec' : ''}${!r.available ? ' diversion__row--off' : ''}`;
-    const badge = r.recommended ? `<span class="diversion__badge">${recLabel}</span>` : '';
-    const note = r.note ? `<em class="diversion__note">${r.note}</em>` : `<em class="diversion__note">${r.description}</em>`;
-    return bar(cls, `${r.name}${badge}`, `+${r.extraMinutes} ${unit}`, r.extraMinutes, note);
-  }).join('');
-}
 
 // ─── Forecast rendering ───────────────────────────────────────────────────────
 
@@ -812,19 +792,12 @@ async function tick() {
   ]);
   const history = Array.isArray(rawHistory) ? dropIsolatedSpikes(rawHistory) : null;
   if (data) lastData = data;
-  if (lastData) {
-    // Also covers a failed fetch: the last known data is re-judged by its age.
-    renderData(lastData);
-    if (dataFreshness(lastData.updated).level === 'fresh') renderDiversions(lastData);
-    else document.getElementById('diversion-section')?.setAttribute('hidden', '');
-  } else {
-    setText('summary', t(lang, 'hero.dataUnavailable'));
-    renderStale('unavailable', t(lang, 'hero.staleUnavailable'));
-    // If no poll has succeeded, expire the server-rendered map by its own timestamp.
-    const updated = document.getElementById('hero-updated')?.getAttribute('datetime');
-    const now = new Date();
-    if (dataFreshness(updated, now).level !== 'fresh') renderTrafficMap(null, now);
-  }
+  // Reassess freshness after every poll. If no poll has succeeded, retain
+  // a still-current server reading, then expire the whole board together.
+  const stamp = document.getElementById('hero-updated')?.getAttribute('datetime');
+  if (lastData) renderData(lastData);
+  else if (dataFreshness(stamp).level !== 'fresh') renderData({ ...emptySnapshot, updated: stamp ?? null } as GotthardData);
+  redrawJourney();
   if (history) renderHistory(history);
   lastHistory = history ?? [];
   lastHistoryLoaded = history !== null;
@@ -852,6 +825,7 @@ setInterval(() => { if (!document.hidden) tick(); }, POLL_INTERVAL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
 window.addEventListener(OBSERVED_UPDATED_EVENT, () => {
+  redrawJourney();
   renderWeek();
   renderForecastChart(lastHistory);
 });

@@ -135,6 +135,9 @@ $rFreshClosed = Ssr::render($tplDe, $freshClosed, 'de', 'https://gotthard.jubr.a
 $reading = new DateTimeImmutable($closed['updated']);
 $map = Ssr::render($tplDe, $closed, 'en', '', ['head' => false, 'now' => $reading]);
 $staleMap = Ssr::render($map, $closed, 'en', '', ['head' => false, 'now' => $reading->modify('+21 minutes')]);
+$boardTpl = $tplDe . '<p id="hero-stale" hidden><!--SSR:board-warning--><!--/SSR--></p>';
+$board = Ssr::render($boardTpl, $closed, 'en', '', ['head' => false, 'now' => $reading]);
+$oldBoard = Ssr::render($board, $closed, 'en', '', ['head' => false, 'now' => $reading->modify('+21 minutes')]);
 $rTrend = Ssr::render($trendTpl, $calm, 'de', '', ['head' => false, 'history' => $historyRows]);
 $rTrendMany = Ssr::render($trendTpl, $calm, 'de', '', ['head' => false, 'history' => $manyRows]);
 $rTrendNone = Ssr::render($trendTpl, $calm, 'de', '', ['head' => false]);
@@ -174,6 +177,12 @@ $assertions = [
     'mapper keeps plannedClosures'              => count($closed['tunnel']['plannedClosures']) === 2,
     'mapper: no planned closures -> []'         => $calm['tunnel']['plannedClosures'] === [],
 
+    'board: hide warning on a fresh reading'    => str_contains($board, 'id="hero-stale" hidden><!--SSR:board-warning--><!--/SSR-->'),
+    'board: closure supersedes reported wait'  => str_contains($board, '<!--SSR:south-wait-->Closed<!--/SSR-->'),
+    'board: discard expired wait and status'   => str_contains($oldBoard, '<!--SSR:south-wait-->–<!--/SSR-->')
+                                                    && str_contains($oldBoard, 'id="status-badge" data-status="unknown"')
+                                                    && str_contains($oldBoard, 'id="pass-badge" data-status="unknown"')
+                                                    && str_contains($oldBoard, 'id="hero-stale"><!--SSR:board-warning-->Gotthard'),
     // (a) calm row
     'calm: stale updated time gone'             => !str_contains($rCalm, '14.07.2026, 19:07'),
     'calm: updated is 09.11.2026, 21:00 (Zurich)' => str_contains($rCalm, '<!--SSR:updated-human-->09.11.2026, 21:00<!--/SSR-->'),

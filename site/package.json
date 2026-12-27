@@ -10,7 +10,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "check:seo": "node scripts/check-seo.mjs",
-    "test": "node scripts/test-swiss-time.mjs && node scripts/test-summary-parity.mjs && node scripts/test-traffic-map.mjs && node scripts/test-history-clean.mjs && node scripts/test-observed.mjs && node scripts/test-forecast-history.mjs && node scripts/test-holidays.mjs",
+    "test": "node scripts/test-swiss-time.mjs && node scripts/test-summary-parity.mjs && node scripts/test-traffic-map.mjs && node scripts/test-journey.mjs && node scripts/test-history-clean.mjs && node scripts/test-observed.mjs && node scripts/test-forecast-history.mjs && node scripts/test-holidays.mjs",
     "fetch": "node scripts/fetch-data.mjs",
     "fetch:watch": "node scripts/fetch-data.mjs --watch",
     "build:profiles": "node scripts/build-empirical-profiles.mjs",

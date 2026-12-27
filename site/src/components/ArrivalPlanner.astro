@@ -1,0 +1,40 @@
+---
+import { t, type Lang } from '../lib/i18n';
+import Icon from './Icon.astro';
+import DirectionSelect from './DirectionSelect.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const de = lang === 'de';
+---
+<details class="trip-panel trip-tool" id="arrival-planner" hidden open>
+  <summary>
+    <Icon name="schedule" size={24} />
+    <h2>{t(lang, 'leave.title')}</h2>
+    <Icon name="chevron_right" class="icon fold-arrow" size={22} />
+  </summary>
+  <div class="trip-tool__body">
+    <DirectionSelect lang={lang} />
+    <div class="planner__drive">
+      <label for="drive-minutes" id="drive-label">{de ? 'Fahrzeit zum Tunnel' : 'Drive to the tunnel'}</label>
+      <select id="drive-minutes">
+        {[0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240].map(n =>
+          <option value={n} selected={n === 60}>{n} {t(lang, 'portal.minutes')}</option>
+        )}
+      </select>
+    </div>
+    <table class="planner">
+      <thead><tr>
+        <th scope="col">{de ? 'Abfahrt' : 'Leave'}</th>
+        <th scope="col">{de ? 'Am Tunnel' : 'At tunnel'}</th>
+        <th scope="col">{de ? 'Warteprognose' : 'Forecast wait'}</th>
+      </tr></thead>
+      <tbody id="planner-rows"></tbody>
+    </table>
+    <p class="section__note" id="planner-note"></p>
+    <div class="planner__outlook" id="planner-outlook" aria-live="polite">
+      <Icon name="schedule" size={22} />
+      <div><strong id="planner-quiet"></strong><p id="planner-leave"></p></div>
+    </div>
+    <a class="trip-tool__link" href="#fchart-section">{t(lang, 'fchart.title')} <Icon name="chevron_right" size={18} /></a>
+  </div>
+</details>

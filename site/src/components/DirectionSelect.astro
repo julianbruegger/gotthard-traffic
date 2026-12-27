@@ -1,0 +1,9 @@
+---
+import { t, type Lang } from '../lib/i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+---
+<select class="trip-select" data-trip-select aria-label={t(lang, 'trip.direction')}>
+  <option value="north">{t(lang, 'dir.south')} · Göschenen</option>
+  <option value="south">{t(lang, 'dir.north')} · Airolo</option>
+</select>

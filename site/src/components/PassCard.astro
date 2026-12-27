@@ -7,42 +7,46 @@ import Icon from './Icon.astro';
 interface Props {
   lang: Lang;
   pass: PassStatus;
+  compact?: boolean;
 }
-const { lang, pass } = Astro.props;
+const { lang, pass, compact = false } = Astro.props;
+const Wrapper = compact ? 'details' : 'article';
+const Heading = compact ? 'summary' : 'div';
 const label = passStatusLabel(pass.status, lang);
 const months = lang === 'de' ? ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'] : ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 // Typical opening season of the pass road: June to October.
 const openMonths = new Set([5, 6, 7, 8, 9]);
 ---
 
-<article class="card" aria-labelledby="pass-title">
-  <div class="card__head">
-    <span class="card__avatar"><Icon name="terrain" size={22} /></span>
-    <div>
-      <h2 class="card__title" id="pass-title">{t(lang, 'pass.title')}</h2>
-      <span class="card__sub">{t(lang, 'pass.sub')}</span>
-    </div>
-  </div>
-  <div>
-    <span class="chip status-chip" id="pass-badge" data-status={pass.status}>
+<Wrapper class={compact ? 'board__row board__pass' : 'card'} aria-labelledby="pass-title">
+  <Heading class={compact ? undefined : 'card__head'}>
+    <Icon name="terrain" size={24} />
+    <span>
+      <strong id="pass-title">{t(lang, compact ? 'guide.pass.short' : 'pass.title')}</strong>
+      {!compact && <span class="card__sub">{t(lang, 'pass.sub')}</span>}
+    </span>
+    <span class:list={['status-chip', { chip: !compact }]} id="pass-badge" data-status={pass.status}>
       <Icon name="check_circle" class="icon status-icon--open" />
-      <Icon name="warning" class="icon status-icon--congested" />
-      <Icon name="error" class="icon status-icon--restricted" />
+      <Icon name="warning" class="icon status-icon--restricted" />
       <Icon name="block" class="icon status-icon--closed" />
       <Icon name="help" class="icon status-icon--unknown" />
       <span id="pass-status-label"><!--SSR:pass-status-label-->{label}<!--/SSR--></span>
     </span>
-  </div>
-  <p class="card__cause" id="pass-note-row" hidden={!pass.note}>
-    <Icon name="info" size={18} />
-    <span id="pass-note"><!--SSR:pass-note-->{pass.note ?? ''}<!--/SSR--></span>
-  </p>
-  <div class="season">
-    <span class="card__label">{t(lang, 'pass.season')}</span>
-    <div class="season__bar" aria-hidden="true">
-      {months.map((_, i) => <span data-open={openMonths.has(i) ? '' : undefined}></span>)}
+    {compact && <Icon name="chevron_right" class="icon fold-arrow" size={20} />}
+  </Heading>
+  <div class="board__detail">
+    {compact && <p class="card__sub">{t(lang, 'pass.sub')}</p>}
+    <p class="card__cause" id="pass-note-row" hidden={!pass.note}>
+      <Icon name="info" size={18} />
+      <span id="pass-note"><!--SSR:pass-note-->{pass.note ?? ''}<!--/SSR--></span>
+    </p>
+    <div class="season">
+      <span class="card__label">{t(lang, 'pass.season')}</span>
+      <div class="season__bar" aria-hidden="true">
+        {months.map((_, i) => <span data-open={openMonths.has(i) ? '' : undefined}></span>)}
+      </div>
+      <div class="season__labels" aria-hidden="true">{months.map((m) => <span>{m}</span>)}</div>
     </div>
-    <div class="season__labels" aria-hidden="true">{months.map((m) => <span>{m}</span>)}</div>
+    <p class="card__cause"><Icon name="snow" size={18} />{t(lang, 'pass.winter')}</p>
   </div>
-  <p class="card__cause"><Icon name="snow" size={18} />{t(lang, 'pass.winter')}</p>
-</article>
+</Wrapper>

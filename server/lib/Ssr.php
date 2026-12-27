@@ -77,6 +77,17 @@ final class Ssr
             $html = self::renderHead($html, $data, $lang, $canonicalUrl);
         }
         $now = $options['now'] ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        // The compact board must agree with the map even before the first poll.
+        if (str_contains($html, '<!--SSR:board-warning-->')) {
+            $age = Format::freshness($data['updated'] ?? null, $now);
+            $fresh = $age['level'] === 'fresh';
+            $html = self::setHidden($html, 'hero-stale', $fresh);
+            $html = self::replaceMarker($html, 'board-warning', $fresh ? '' : Format::staleSummary($data, $lang, $now));
+            if (!$fresh) {
+                $data['tunnel'] = ['status' => 'unknown'];
+                $data['pass'] = ['status' => 'unknown'];
+            }
+        }
         $html = self::renderLive($html, $data, $lang);
         if (str_contains($html, 'id="traffic-map"')) {
             $html = self::renderTrafficMap($html, $data, $lang, $now);
@@ -177,8 +188,8 @@ final class Ssr
             $cause = trim((string) ($portal['cause'] ?? ''));
 
             $html = self::replaceMarker($html, "{$side}-queue", Format::queue($queue, $lang));
-            // Closed without a reported wait: say so instead of "0 Min".
-            $html = self::replaceMarker($html, "{$side}-wait", $status === 'closed' && $wait === null
+            // A closed tunnel takes precedence over any reported queue delay.
+            $html = self::replaceMarker($html, "{$side}-wait", $status === 'closed'
                 ? Format::statusLabel('closed', $lang)
                 : Format::wait($queue, $wait, $lang));
             // The static build bakes no trend (no history); never leave one behind.
