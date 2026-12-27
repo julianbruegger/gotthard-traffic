@@ -38,7 +38,9 @@ function iso_now(): string
     return (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format(DateTimeInterface::ATOM);
 }
 
-$dataDir   = dirname($errorLogPath);
+// The collector lock always belongs to the deployed data directory. A custom
+// or unavailable log destination must not disable daily forecast capture.
+$dataDir   = __DIR__ . '/../data';
 $statePath = $config['state_file'] ?? __DIR__ . '/../data/collector-state.json';
 
 /** Send a plain-text alert mail to the optional alert_email (non-fatal). */
@@ -81,6 +83,9 @@ if ($backfillWeather) {
 // upstream hangs. If the previous run is still going, exit quietly.
 if (!is_dir($dataDir)) {
     @mkdir($dataDir, 0775, true);
+}
+if (!is_dir(dirname($errorLogPath))) {
+    @mkdir(dirname($errorLogPath), 0775, true);
 }
 $lockHandle = @fopen($dataDir . '/fetch.lock', 'c');
 if ($lockHandle !== false && !flock($lockHandle, LOCK_EX | LOCK_NB)) {

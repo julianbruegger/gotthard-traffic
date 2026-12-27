@@ -55,9 +55,18 @@ jobs:
           user=$(printf '%s' "$SSH_USER" | tr -d '[:space:]')
           path=$(printf '%s' "$REMOTE_PATH" | tr -d '[:space:]')
           test -n "$host" && test -n "$user" && test -n "$path" || exit 1
-          ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
-            -o ConnectTimeout=30 "$user@$host" \
-            "cd $(printf '%q' "$path") && php cron/forecast-shadow.php" \
-            < "$RUNNER_TEMP/pair.json" > "$RUNNER_TEMP/summary.json"
+          # A deploy can precede the collector's first successful run of the day.
+          # Wait for a genuine capture while keeping the same immutable pair.
+          for attempt in 1 2 3 4 5 6; do
+            ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+              -o ConnectTimeout=30 "$user@$host" \
+              "cd $(printf '%q' "$path") && php cron/forecast-shadow.php" \
+              < "$RUNNER_TEMP/pair.json" > "$RUNNER_TEMP/summary.json"
+            if jq -e '.capturedAt != null' "$RUNNER_TEMP/summary.json" >/dev/null; then break; fi
+            if [ "$attempt" -lt 6 ]; then
+              echo "Waiting for the traffic collector (attempt $attempt of 6)"
+              sleep 50
+            fi
+          done
       - name: Report archive health and completed weeks
         run: node site/scripts/shadow-summary.mjs "$RUNNER_TEMP/summary.json"

@@ -97,7 +97,7 @@ For each portal, save 24 estimated hourly waits in whole minutes for exactly 1, 
 
 The runner sends one pair over the existing Hostpoint deployment channel. The server checks the Swiss issue date, training cutoff, target dates, adjustment and both sets of hourly predictions. Under an exclusive lock it stores the first pair in `data/forecast-shadow/YYYY-MM-DD.json` and reads it back. It also checks the date, version, build time, future peaks and previous day's observations in the collector's V2 archive. The Actions summary contains the capture time, issue time, observation date and aggregate scores only.
 
-If today's collector file is missing, the pair is still saved and the job reports a failure. Check the collector log and whether the build still covers future dates. Rerun the workflow on `main` after recovery. Missing observations produce a warning. Forecasts for past dates are never regenerated.
+If today's collector file is missing, the pair is still saved. The job waits up to 250 seconds for the collector and reports a failure if the capture is still absent. Check that the collector can write `data/fetch.lock`, check the collector log and confirm that the build covers future dates. Rerun the workflow on `main` after recovery. Missing observations produce a warning. Forecasts for past dates are never regenerated.
 
 ### Weekly reports
 

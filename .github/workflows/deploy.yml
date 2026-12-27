@@ -99,7 +99,8 @@ jobs:
           # Optional: enables IndexNow pings from the collector (empty = off).
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
         run: |
-          # Use PHP itself to write the config so all values are properly escaped.
+          # The collector resolves the error log on the host. Exporting __DIR__
+          # here would bake the Actions runner path into the deployed config.
           php -r "
             \$config = [
                 'api_url'       => 'https://api.opentransportdata.swiss/TDP/Soap_Datex2/TrafficSituations/Pull',
@@ -112,7 +113,6 @@ jobs:
                 'db_name'       => getenv('DB_NAME'),
                 'db_user'       => getenv('DB_USER'),
                 'db_pass'       => getenv('DB_PASS'),
-                'error_log'     => __DIR__ . '/../data/fetch-error.log',
                 'indexnow_key'  => getenv('INDEXNOW_KEY') ?: null,
             ];
             \$php = '<?php' . PHP_EOL . 'return ' . var_export(\$config, true) . ';' . PHP_EOL;
