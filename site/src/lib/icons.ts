@@ -4,6 +4,7 @@
 // builds some markup at runtime.
 
 export const ICONS = {
+  map: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2V5zm2 1.44v11.78l3-1V5.44l-3 1zm5-1v11.78l4 1.34V6.78l-4-1.34zm6 1.34v11.78l3-1V5.78l-3 1z',
   check_circle: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
   warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
   error: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z',

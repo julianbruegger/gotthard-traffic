@@ -195,9 +195,18 @@ Example `/api/gotthard.php` response:
     "south": { "queueKm": null, "waitMinutes": null, "cause": null, "closures": [] },
     "plannedClosures": []
   },
-  "pass": { "status": "closed", "note": null }
+  "pass": { "status": "closed", "note": null },
+  "approachReports": {
+    "axen": { "status": "congested", "queueKm": 2.5 }
+  }
 }
 ```
+
+`approachReports` covers the Axenstrasse (A4) and the Sonnenberg and Seelisberg
+tunnels (A2). Each section (`axen`, `sonnenberg`, `seelisberg`) appears only
+when the collector identifies an active report. A closure takes priority over
+the longest reported queue in either direction. A missing entry does not
+confirm free traffic. Reports here do not count towards Gotthard portal queues.
 
 Embed the live status badge on another site:
 

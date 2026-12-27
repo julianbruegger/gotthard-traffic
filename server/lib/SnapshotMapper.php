@@ -10,6 +10,7 @@ final class SnapshotMapper
         $updatedAt = (new DateTimeImmutable($row['fetched_at'], new DateTimeZone('UTC')))->format(DateTimeInterface::ATOM);
 
         $planned = [];
+        $reports = json_decode($row['approach_reports'] ?? 'null', true);
         if (isset($row['planned_closures']) && $row['planned_closures'] !== null) {
             $decoded = json_decode((string) $row['planned_closures'], true);
             $planned = is_array($decoded) ? $decoded : [];
@@ -18,6 +19,7 @@ final class SnapshotMapper
         return [
             'updated' => $updatedAt,
             'source'  => 'opentransportdata.swiss (ASTRA Traffic Situations)',
+            'approachReports' => is_array($reports) && $reports ? $reports : new stdClass(),
             'tunnel'  => [
                 'status' => $row['tunnel_status'],
                 'closureReason' => $row['closure_reason'] ?? null,

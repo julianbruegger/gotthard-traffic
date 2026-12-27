@@ -57,6 +57,15 @@ function fixture(string $lang, string $marker): string
 <span id="pass-status-label"><!--SSR:pass-status-label-->Offen<!--/SSR--></span>
 <div id="pass-badge" data-status="open"></div>
 <div id="pass-note-row"><p id="pass-note"><!--SSR:pass-note-->STALE PASS NOTE<!--/SSR--></p></div>
+<section id="traffic-map">
+  <div id="map-axen" data-status="unknown"><!--SSR:map-axen-label-->old<!--/SSR--></div>
+  <div id="map-seelisberg" data-status="unknown"><!--SSR:map-seelisberg-label-->old<!--/SSR--></div>
+  <div id="map-sonnenberg" data-status="unknown"><!--SSR:map-sonnenberg-label-->old<!--/SSR--></div>
+  <svg><rect id="map-north-queue" width="9" height="100"/><rect id="map-south-queue" width="9" height="100"/></svg>
+  <!--SSR:map-north-label-->9 km<!--/SSR--><!--SSR:map-south-label-->9 km<!--/SSR-->
+  <div id="map-tunnel" data-status="unknown"><!--SSR:map-tunnel-label-->old<!--/SSR--></div>
+  <div id="map-pass" data-status="unknown"><!--SSR:map-pass-label-->old<!--/SSR--></div>
+</section>
 </body></html>
 HTML;
 }
@@ -80,6 +89,10 @@ $closedRow = [
     'north_queue_km' => '20', 'north_wait_min' => null, 'north_cause' => 'Stau <b>x</b>',
     'south_queue_km' => '1.5', 'south_wait_min' => '12', 'south_cause' => null,
     'pass_status' => 'open', 'pass_note' => 'Passstrasse offen',
+    'approach_reports' => json_encode([
+        'axen' => ['status' => 'congested', 'queueKm' => 2.5],
+        'seelisberg' => ['status' => 'closed', 'queueKm' => null],
+    ]),
     'planned_closures' => json_encode([
         ['from' => '2030-07-15T19:00:00Z', 'to' => '2030-07-15T20:30:00Z', 'cause' => 'Sondertransport'],
         ['from' => '2030-07-16T21:00:00Z', 'to' => null, 'cause' => '<script>alert(1)</script>'],
@@ -119,6 +132,9 @@ for ($i = 0; $i < 480; $i++) { // 24 h every 3 min
 }
 $rFresh = Ssr::render($tplDe, $freshNull, 'de', 'https://gotthard.jubr.app/');
 $rFreshClosed = Ssr::render($tplDe, $freshClosed, 'de', 'https://gotthard.jubr.app/');
+$reading = new DateTimeImmutable($closed['updated']);
+$map = Ssr::render($tplDe, $closed, 'en', '', ['head' => false, 'now' => $reading]);
+$staleMap = Ssr::render($map, $closed, 'en', '', ['head' => false, 'now' => $reading->modify('+21 minutes')]);
 $rTrend = Ssr::render($trendTpl, $calm, 'de', '', ['head' => false, 'history' => $historyRows]);
 $rTrendMany = Ssr::render($trendTpl, $calm, 'de', '', ['head' => false, 'history' => $manyRows]);
 $rTrendNone = Ssr::render($trendTpl, $calm, 'de', '', ['head' => false]);
@@ -222,6 +238,25 @@ $assertions = [
     'fresh closed: wait says Gesperrt, 0 km'    => str_contains($rFreshClosed, '<!--SSR:north-wait-->Gesperrt<!--/SSR-->')
                                                     && str_contains($rFreshClosed, '<!--SSR:north-queue-->0 km<!--/SSR-->')
                                                     && (bool) preg_match('/id="north-free"[^>]*\bhidden\b/', $rFreshClosed),
+
+    'map: independent A4 and A2 reports'       => str_contains($map, 'id="map-axen" data-status="congested"><!--SSR:map-axen-label-->2.5 km queue')
+                                                    && str_contains($map, 'id="map-seelisberg" data-status="closed"><!--SSR:map-seelisberg-label-->Closure')
+                                                    && str_contains($map, '<!--SSR:map-sonnenberg-label--><!--/SSR-->'),
+    'map: stale clears approach reports'       => str_contains($staleMap, 'id="map-axen" data-status="unknown"><!--SSR:map-axen-label--><!--/SSR-->')
+                                                    && str_contains($staleMap, 'id="map-seelisberg" data-status="unknown"><!--SSR:map-seelisberg-label--><!--/SSR-->'),
+    'map: cap the line but show the full queue' => str_contains($map, 'id="map-north-queue" width="15"')
+                                                    && str_contains($map, '<!--SSR:map-north-label-->20.0 km queue<!--/SSR-->'),
+    'map: independent south queue'             => str_contains($map, 'id="map-south-queue" width="1.5"')
+                                                    && str_contains($map, '<!--SSR:map-south-label-->1.5 km queue<!--/SSR-->'),
+    'map: tunnel closed and pass open'         => str_contains($map, 'id="map-tunnel" data-status="closed"><!--SSR:map-tunnel-label-->Closed')
+                                                    && str_contains($map, 'id="map-pass" data-status="open"><!--SSR:map-pass-label-->Open'),
+    'map: distinguish free and closed'         => str_contains($rFresh, '<!--SSR:map-north-label-->Kein Rückstau<!--/SSR-->')
+                                                    && str_contains($rFreshClosed, '<!--SSR:map-north-label-->Gesperrt<!--/SSR-->'),
+    'map: stale clears both lines and statuses' => str_contains($staleMap, 'id="map-north-queue" width="0"')
+                                                    && str_contains($staleMap, 'id="map-south-queue" width="0"')
+                                                    && str_contains($staleMap, 'id="map-pass" data-status="unknown"')
+                                                    && str_contains($staleMap, 'id="map-tunnel" data-status="unknown"')
+                                                    && substr_count($staleMap, '-->No data<!--/SSR-->') === 4,
 
     // 24 h table: hourly summary rows only
     'trend: one row per hour with data'         => substr_count($rTrend, '<tr') === 2 && !str_contains($rTrend, 'BUILD'),

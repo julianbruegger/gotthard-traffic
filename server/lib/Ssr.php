@@ -27,6 +27,8 @@ require_once __DIR__ . '/ForecastTable.php';
  *     id-based: status-badge / pass-badge (data-status), hero-updated
  *     (datetime), {side}-meter (style width), {side}-cause-row, {side}-free,
  *     {side}-trend, pass-note-row (hidden), <section id="planned-closures">.
+ *     #traffic-map: map-{north|south}-queue (clip width),
+ *     map-{tunnel|pass|axen|sonnenberg|seelisberg} (data-status) and map-*-label markers.
  *   Each marker/id is filled once (the first occurrence on the page).
  *
  *   24 h table (option 'history': DB rows of SnapshotStore::history()):
@@ -67,20 +69,24 @@ final class Ssr
      *   head      rewrite title/meta/canonical/html lang/JSON-LD (default true; home pages)
      *   forecast  day rows from ForecastTable::load() (null: forecast markers are emptied)
      *   history   snapshot rows, oldest first (SnapshotStore::history); null/[]: trend table emptied
-     *   now       reference time for the forecast markers (default: current time)
+     *   now       reference time for the forecast and map (default: current time)
      */
     public static function render(string $html, array $data, string $lang, string $canonicalUrl = '', array $options = []): string
     {
         if ($options['head'] ?? true) {
             $html = self::renderHead($html, $data, $lang, $canonicalUrl);
         }
+        $now = $options['now'] ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $html = self::renderLive($html, $data, $lang);
+        if (str_contains($html, 'id="traffic-map"')) {
+            $html = self::renderTrafficMap($html, $data, $lang, $now);
+        }
         $html = self::renderTrendTable($html, $options['history'] ?? null, $lang);
         return self::renderForecast(
             $html,
             $options['forecast'] ?? null,
             $lang,
-            $options['now'] ?? new DateTimeImmutable('now', new DateTimeZone('UTC')),
+            $now,
         );
     }
 
@@ -197,6 +203,50 @@ final class Ssr
 
         $html = self::renderPlannedClosures($html, $tunnel['plannedClosures'] ?? [], $lang);
 
+        return $html;
+    }
+
+    /** Mirrors site/src/lib/traffic-map.ts. Never draw a stale queue as current. */
+    private static function renderTrafficMap(string $html, array $data, string $lang, DateTimeImmutable $now): string
+    {
+        $fresh = Format::freshness($data['updated'] ?? null, $now)['level'] === 'fresh';
+        $unknown = I18n::t($lang, 'map.unknown');
+        $reports = $fresh ? (array) ($data['approachReports'] ?? []) : [];
+        foreach (['axen', 'sonnenberg', 'seelisberg'] as $section) {
+            $report = $reports[$section] ?? [];
+            $status = $report['status'] ?? 'unknown';
+            $km = (float) ($report['queueKm'] ?? 0);
+            $label = match ($status) {
+                'closed' => I18n::t($lang, 'map.closure'),
+                'congested' => $km > 0
+                    ? str_replace('{km}', Format::km($km, $lang), I18n::t($lang, 'map.queue'))
+                    : Format::statusLabel('congested', $lang),
+                default => '',
+            };
+            $html = self::replaceAttr($html, "map-{$section}", 'data-status', $status);
+            $html = self::replaceMarker($html, "map-{$section}-label", $label);
+        }
+        foreach (['tunnel', 'pass'] as $road) {
+            $status = $fresh ? ($data[$road]['status'] ?? 'unknown') : 'unknown';
+            $label = match ($status) {
+                'open' => I18n::t($lang, 'pass.open'),
+                'unknown' => $unknown,
+                default => Format::statusLabel($status, $lang),
+            };
+            $html = self::replaceAttr($html, "map-{$road}", 'data-status', $status);
+            $html = self::replaceMarker($html, "map-{$road}-label", $label);
+        }
+        foreach (['north', 'south'] as $side) {
+            $km = $fresh ? Format::portalFigures($data, $side, $now)['queueKm'] : null;
+            $label = match (true) {
+                $km === null => $unknown,
+                $km > 0 => str_replace('{km}', Format::km($km, $lang), I18n::t($lang, 'map.queue')),
+                ($data['tunnel']['status'] ?? null) === 'closed' => Format::statusLabel('closed', $lang),
+                default => I18n::t($lang, 'portal.noQueue'),
+            };
+            $html = self::replaceAttr($html, "map-{$side}-queue", 'width', (string) min(15, max(0, $km ?? 0)));
+            $html = self::replaceMarker($html, "map-{$side}-label", $label);
+        }
         return $html;
     }
 

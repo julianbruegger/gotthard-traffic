@@ -39,34 +39,34 @@ final class SnapshotStore
             ':south_cause'    => $tunnel['south']['cause'] ?? null,
             ':pass_status'    => $pass['status'],
             ':pass_note'      => $pass['note'] ?? null,
+            ':pass_source'    => $pass['source'] ?? null,
             ':planned_closures' => $plannedClosures
                 ? json_encode($plannedClosures, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
                 : null,
         ];
 
-        // pass_source is a newer, nullable column. Installs that have not run
-        // the ALTER from schema.sql yet keep working without it.
-        $sql = 'INSERT INTO gotthard_snapshots
-               (fetched_at,
-                tunnel_status, closure_reason,
-                north_queue_km, north_wait_min, north_cause,
-                south_queue_km, south_wait_min, south_cause,
-                pass_status, pass_note, planned_closures%COL%)
-             VALUES
-               (:fetched_at,
-                :tunnel_status, :closure_reason,
-                :north_queue_km, :north_wait_min, :north_cause,
-                :south_queue_km, :south_wait_min, :south_cause,
-                :pass_status, :pass_note, :planned_closures%VAL%)';
-        try {
-            $stmt = $this->pdo->prepare(str_replace(['%COL%', '%VAL%'], [', pass_source', ', :pass_source'], $sql));
-            $stmt->execute($params + [':pass_source' => $pass['source'] ?? null]);
-        } catch (PDOException $e) {
-            if (stripos($e->getMessage(), 'pass_source') === false) {
+        if (!empty($result['approachReports'])) {
+            $params[':approach_reports'] = json_encode($result['approachReports'], JSON_THROW_ON_ERROR);
+        }
+
+        // Keep collecting during a deploy until the additive migrations run.
+        // Column names come exclusively from the fixed parameter keys above.
+        while (true) {
+            $values = implode(', ', array_keys($params));
+            $columns = str_replace(':', '', $values);
+            try {
+                $stmt = $this->pdo->prepare("INSERT INTO gotthard_snapshots ($columns) VALUES ($values)");
+                $stmt->execute($params);
+                return;
+            } catch (PDOException $e) {
+                foreach (['pass_source', 'approach_reports'] as $column) {
+                    if (array_key_exists(":$column", $params) && stripos($e->getMessage(), $column) !== false) {
+                        unset($params[":$column"]);
+                        continue 2;
+                    }
+                }
                 throw $e;
             }
-            $stmt = $this->pdo->prepare(str_replace(['%COL%', '%VAL%'], '', $sql));
-            $stmt->execute($params);
         }
     }
 

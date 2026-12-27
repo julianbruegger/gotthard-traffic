@@ -12,6 +12,7 @@ import { historicDatesForWeekday, historicDaySeries, historicMeta } from '../lib
 import { suggestDiversions } from '../lib/diversion';
 import type { GotthardData, HistoryPoint, ClosureWindow } from '../lib/types';
 import { dropIsolatedSpikes } from '../lib/history-clean';
+import { trafficMap } from '../lib/traffic-map';
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -80,10 +81,24 @@ function renderStale(level: Freshness, message: string | null) {
   }
 }
 
+function renderTrafficMap(data: GotthardData | null, now: Date) {
+  const map = trafficMap(data, lang, now);
+  for (const side of ['north', 'south'] as const) {
+    setAttr(`map-${side}-queue`, 'width', String(map[side].width));
+    setText(`map-${side}-label`, map[side].label);
+  }
+  for (const road of ['tunnel', 'pass', 'axen', 'sonnenberg', 'seelisberg'] as const) {
+    setAttr(`map-${road}`, 'data-status', map[road].status);
+    setText(`map-${road}-label`, map[road].label);
+  }
+}
+
 function renderData(data: GotthardData) {
-  const fresh = dataFreshness(data.updated);
+  const now = new Date();
+  const fresh = dataFreshness(data.updated, now);
   const isFresh = fresh.level === 'fresh';
   renderStale(fresh.level, staleMessage(fresh, lang));
+  renderTrafficMap(data, now);
 
   setAttr('status-badge', 'data-status', isFresh ? data.tunnel.status : 'unknown');
   setText('status-label', statusLabel(isFresh ? data.tunnel.status : 'unknown', lang));
@@ -93,7 +108,7 @@ function renderData(data: GotthardData) {
 
   for (const side of ['north', 'south'] as const) {
     // Stale readings must not be shown as current: blank the figures.
-    const portal = isFresh ? { ...data.tunnel[side], ...portalFigures(data, side) } : { queueKm: null, waitMinutes: null, cause: null, closures: [] as string[] };
+    const portal = isFresh ? { ...data.tunnel[side], ...portalFigures(data, side, now) } : { queueKm: null, waitMinutes: null, cause: null, closures: [] as string[] };
     const closedNoWait = isFresh && data.tunnel.status === 'closed' && portal.waitMinutes === null;
     setText(`${side}-queue`, formatQueue(portal.queueKm, lang));
     setText(`${side}-wait`, closedNoWait ? statusLabel('closed', lang) : formatWait(portal, lang, !isFresh));
@@ -805,6 +820,10 @@ async function tick() {
   } else {
     setText('summary', t(lang, 'hero.dataUnavailable'));
     renderStale('unavailable', t(lang, 'hero.staleUnavailable'));
+    // If no poll has succeeded, expire the server-rendered map by its own timestamp.
+    const updated = document.getElementById('hero-updated')?.getAttribute('datetime');
+    const now = new Date();
+    if (dataFreshness(updated, now).level !== 'fresh') renderTrafficMap(null, now);
   }
   if (history) renderHistory(history);
   lastHistory = history ?? [];

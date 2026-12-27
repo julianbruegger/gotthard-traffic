@@ -1,0 +1,193 @@
+---
+import { t, type Lang } from '../lib/i18n';
+import { trafficMap } from '../lib/traffic-map';
+import type { GotthardData } from '../lib/types';
+import Icon from './Icon.astro';
+import ApproachRoads from './ApproachRoads.astro';
+
+interface Props {
+  lang: Lang;
+  data: GotthardData;
+}
+const { lang, data } = Astro.props;
+const map = trafficMap(data, lang);
+// One horizontal unit per km. Mirror the northern approach so both queues
+// grow outwards from their portal, including when the route turns north-up.
+const motorway = 'M0 64H8 Q8.5 64 9 60 L9.5 56 Q10 52 10.5 52 H15';
+const approaches = [
+  { side: 'north', city: 'Amsteg', town: 'Wassen', portal: 'Göschenen', direction: t(lang, 'dir.south'),
+    transform: 'translate(30 0) scale(-2 1)' },
+  { side: 'south', city: 'Chiasso', town: 'Quinto', portal: 'Airolo', direction: t(lang, 'dir.north'),
+    transform: 'translate(70 0) scale(2 1)' },
+] as const;
+const roads = [
+  { id: 'tunnel', name: 'Tunnel', number: 'A2' },
+  { id: 'pass', name: t(lang, 'guide.pass.short'), number: 'H2' },
+] as const;
+---
+
+<section class="section" id="traffic-map" aria-labelledby="map-title">
+  <div class="section__head">
+    <h2 class="section__title" id="map-title">{t(lang, 'map.title')}</h2>
+    <p class="section__note">{t(lang, 'map.note')}</p>
+  </div>
+  <div class="map-body">
+    <svg class="routes contours" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {Array.from({ length: 8 }, (_, i) => (
+        <path transform={`translate(0 ${i * 4})`} d="M-2 -12 C8 25 17 -9 26 0 S34 18 42 -5 S62 -22 70 -7 S82 6 88 -2 S98 -12 103 8 M-2 84 C5 76 10 96 18 91 S32 69 40 84 S53 106 64 89 S76 103 84 91 S97 77 103 86" />
+      ))}
+    </svg>
+    <ApproachRoads lang={lang} map={map} />
+    <div class="diagram">
+      <svg class="routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <g class="network">
+          {approaches.map(({ side, transform }) => (
+            <g transform={transform}>
+              <clipPath id={`map-${side}-clip`}>
+                <rect class="queue-clip" id={`map-${side}-queue`} width={map[side].width} height="100" />
+              </clipPath>
+              <path class="motorway" d={motorway} />
+              <path class="queue" d={motorway} stroke={`var(--c-${side})`} clip-path={`url(#map-${side}-clip)`} />
+            </g>
+          ))}
+          <path class="tunnel" d="M30 64H70" />
+          <path class="pass" d="M30 64 C33 64 31 49 35 49 H37 C39 49 39 42 37 42 H36 C34 42 34 35 36 35 H64 C66 35 66 42 64 42 H63 C61 42 61 49 63 49 H65 C69 49 67 64 70 64" />
+        </g>
+      </svg>
+      {approaches.map(({ side, city, town, portal, direction }) => (
+        <div class={side}>
+          <span class="city"><b>A2</b>{city}</span>
+          <span class="town">{town}</span>
+          <strong class="portal">{portal}</strong>
+          <div class="approach">
+            <span class="direction">
+              <Icon name={side === 'north' ? 'arrow_down' : 'arrow_up'} size={20} />
+              {direction}
+            </span>
+            <strong id={`map-${side}-label`}><Fragment set:html={`<!--SSR:map-${side}-label-->`} />{map[side].label}<!--/SSR--></strong>
+          </div>
+        </div>
+      ))}
+      {roads.map(({ id, name, number }) => (
+        <div class="road status-chip" id={`map-${id}`} data-status={map[id].status}>
+          <span class="marker">
+            <Icon name="check_circle" size={24} class="icon status-icon--open" />
+            <Icon name="warning" size={24} class="icon status-icon--congested" />
+            <Icon name="error" size={24} class="icon status-icon--restricted" />
+            <Icon name="block" size={24} class="icon status-icon--closed" />
+            <Icon name="help" size={24} class="icon status-icon--unknown" />
+          </span>
+          <span class="road-label">
+            <strong><span class="number">{number}</span> {name}</strong>
+            <span id={`map-${id}-label`}><Fragment set:html={`<!--SSR:map-${id}-label-->`} />{map[id].label}<!--/SSR--></span>
+          </span>
+        </div>
+      ))}
+    </div>
+  </div>
+  <p class="section__note">{t(lang, 'map.approaches')}</p>
+</section>
+
+<style>
+  #traffic-map { scroll-margin-top: 80px; container-type: inline-size; }
+  .section__head { align-items: baseline; gap: 4px 16px; }
+  .map-body {
+    position: relative; display: grid; grid-template-columns: 38% 62%; overflow: hidden;
+    border-radius: var(--radius-m); background: var(--md-sc-low);
+    text-align: center; font-size: 14px; line-height: 1.35;
+  }
+  .diagram { position: relative; height: 284px; }
+  .routes { display: block; width: 100%; height: 100%; fill: none; }
+  .routes path { vector-effect: non-scaling-stroke; }
+  .contours { position: absolute; inset: 0; stroke: var(--md-primary); opacity: .08; }
+  .network { stroke-width: 6; }
+  .motorway { stroke: var(--md-outline); }
+  .queue { stroke-width: 10; }
+  /* Start the highlight at the edge of the portal dot so even a short
+     queue is visible. The approach is 15 SVG units at either orientation. */
+  .queue-clip { x: .55px; }
+  .tunnel { stroke: var(--md-on-surface-variant); stroke-dasharray: 10 5; }
+  .pass { stroke: var(--md-primary); stroke-width: 4; }
+  .diagram:has(#map-pass[data-status="closed"]) .pass,
+  .diagram:has(#map-tunnel[data-status="closed"]) .tunnel { stroke: var(--status-critical); }
+  .diagram:has(#map-pass[data-status="closed"]) .pass { stroke-dasharray: 5 5; }
+
+  .north { --end: 5%; --town: 17.5%; --portal: 30%; --ink: var(--c-north-ink); }
+  .south { --end: 95%; --town: 82.5%; --portal: 70%; --ink: var(--c-south-ink); }
+  .city, .town, .portal, .approach, .road {
+    position: absolute; transform: translateX(-50%); white-space: nowrap;
+  }
+  .city, .town { color: var(--md-on-surface-variant); font-size: 13px; }
+  .city { left: var(--end); top: calc(52% + 16px); }
+  .city b, .town::before, .portal::before {
+    position: absolute; left: 50%; top: -16px; transform: translate(-50%, -50%);
+  }
+  .city b {
+    border-radius: 4px; padding: 1px 6px; color: white; background: #147553;
+    box-shadow: 0 0 0 2px var(--md-sc-low);
+  }
+  .town, .portal { top: calc(64% + 16px); }
+  .town { left: var(--town); }
+  .portal { left: var(--portal); }
+  .town::before, .portal::before {
+    content: ''; width: 11px; height: 11px; border-radius: 50%;
+    border: 2px solid var(--md-on-surface-variant); background: var(--md-sc-lowest);
+  }
+  .portal::before { width: 17px; height: 17px; border: 4px solid var(--ink); }
+
+  .approach { left: var(--town); top: 31%; transform: translate(-50%, -50%); }
+  .direction { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--ink); font-weight: 600; }
+  .direction :global(svg) { transform: rotate(-90deg); }
+  .south .direction { flex-direction: row-reverse; }
+  .approach strong { display: block; margin-top: 3px; font-size: 20px; font-weight: 600; }
+
+  .road { left: 50%; transform: translate(-50%, -50%); }
+  #map-pass { top: 35%; }
+  #map-tunnel { top: 64%; }
+  .marker { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--md-sc-low); }
+  .road-label { position: absolute; left: 50%; transform: translateX(-50%); color: var(--md-on-surface-variant); }
+  .road-label strong { display: block; color: var(--md-on-surface); }
+  .number::after { content: ' ·'; }
+  #map-pass .road-label { bottom: calc(100% + 4px); }
+  #map-tunnel .road-label { top: calc(100% + 4px); }
+  [data-status="closed"] .road-label { color: var(--closed-ink); font-weight: 600; }
+
+  /* Turn the network north-up on phones. Labels stay upright at the same nodes. */
+  @container (min-width: 811px) and (max-width: 1000px) {
+    .town, .portal { font-size: 12px; }
+    .approach strong { font-size: 18px; }
+  }
+  @container (max-width: 810px) {
+    .map-body { grid-template-columns: 100%; }
+    .diagram { height: 480px; }
+    .network { transform: rotate(90deg); transform-origin: center; }
+    .queue-clip { x: .85px; }
+    .city, .town, .portal { left: auto; right: calc(64% + 14px); transform: translateY(-50%); }
+    .city { top: var(--end); right: calc(52% + 24px); }
+    .town { top: var(--town); }
+    .portal { top: var(--portal); }
+    .city b, .town::before, .portal::before { left: calc(100% + 14px); top: 50%; }
+    .city b { left: calc(100% + 24px); }
+    .approach { left: 71%; top: var(--town); }
+    .direction :global(svg) { transform: none; }
+    .south .direction { flex-direction: row; }
+    .approach strong { font-size: 18px; }
+    #map-tunnel { top: 50%; left: 36%; }
+    #map-pass { top: 50%; left: 65%; }
+    .road-label { white-space: normal; width: 30cqi; transform: translateY(-50%); overflow-wrap: anywhere; }
+    #map-pass .road-label { top: 50%; bottom: auto; left: calc(100% + 2px); }
+    #map-tunnel .road-label { top: 50%; left: auto; right: calc(100% + 2px); }
+    .number { display: block; }
+    .number::after { content: none; }
+  }
+  @container (max-width: 344px) {
+    .map-body { font-size: 13px; margin-inline: -8px; }
+    .portal { font-size: 12px; }
+    .pass { transform-origin: 50% 64%; transform: scaleY(.8); }
+    #map-pass { left: 59.2%; }
+    .road-label { font-size: 12px; width: calc(36cqi - 14px); }
+    #map-pass .road-label { width: calc(41cqi - 14px); }
+    .direction { gap: 1px; }
+    .approach strong { font-size: 16px; }
+  }
+</style>

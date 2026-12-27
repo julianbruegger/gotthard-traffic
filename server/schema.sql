@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS gotthard_snapshots (
     pass_note      TEXT              DEFAULT NULL,
     pass_source    VARCHAR(30)       DEFAULT NULL COMMENT 'datex or alpen-paesse.ch',
     planned_closures TEXT            DEFAULT NULL COMMENT 'JSON array of upcoming tunnel closures [{from,to,cause}]',
+    approach_reports TEXT            DEFAULT NULL COMMENT 'JSON of active A2/A4 reports by section',
     PRIMARY KEY (id),
     INDEX idx_fetched_at (fetched_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

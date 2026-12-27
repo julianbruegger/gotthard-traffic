@@ -1,0 +1,114 @@
+---
+import { t, type Lang } from '../lib/i18n';
+import type { trafficMap } from '../lib/traffic-map';
+import type { ApproachRoad } from '../lib/types';
+
+interface Props {
+  lang: Lang;
+  map: ReturnType<typeof trafficMap>;
+}
+const { lang, map } = Astro.props;
+type Stop = { name: string; at: number; report?: ApproachRoad; below?: boolean };
+const routes: { road: string; stops: Stop[] }[] = [
+  { road: 'A2', stops: [
+    { name: 'Luzern', at: 7 },
+    { name: 'Sonnenberg', at: 25, report: 'sonnenberg', below: true },
+    { name: 'Stans', at: 46 },
+    { name: 'Seelisberg', at: 66, report: 'seelisberg', below: true },
+  ] },
+  { road: 'A4', stops: [
+    { name: 'Schwyz', at: 7, below: true },
+    { name: 'Brunnen', at: 22 },
+    { name: 'Axenstrasse', at: 46, report: 'axen' },
+    { name: 'Flüelen', at: 70 },
+  ] },
+];
+---
+
+<div class="approaches">
+  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <!-- Both layouts join the A2 at the same point as the portal diagram. -->
+    <path class="wide" d="M0 28H73 Q78 28 81 36 L85 46 Q87 52 92 52 H100 M0 76H73 Q78 76 81 68 L85 58 Q87 52 92 52" />
+    <path class="narrow" d="M9 0V72 Q9 77 16 79 L41 86 Q48 88 48 94 V100 M91 0V72 Q91 77 84 79 L55 86 Q48 88 48 94" />
+    <path class="lake" d="M9 40 L18 46 Q21 47 25 44 L29 40 Q31 39 31 43 L34 45 L50 46 L56 42 L60 44 L66 43 L75 39 L78 41 L72 47 L74 55 L72 64 L68 60 L67 51 L61 55 L53 54 L48 57 L36 56 L31 58 L22 55 L17 64 L16 59 L20 51 L13 50 Z" />
+  </svg>
+  <span class="lake-name">{t(lang, 'map.lake')}</span>
+  {routes.map(({ road, stops }) => (
+    <div class={road}>
+      {stops.map(({ at, name, report, below }, i) => (
+        <div class:list={['stop', { below, segment: report, start: i === 0 }]} style={`--at:${at}%`}
+          id={report && `map-${report}`} data-status={report && map[report].status}>
+          <span class="point">{i === 0 && road}</span>
+          <span class="caption">
+            {name}
+            {report && <span class="report" id={`map-${report}-label`}><Fragment set:html={`<!--SSR:map-${report}-label-->`} />{map[report].label}<!--/SSR--></span>}
+          </span>
+        </div>
+      ))}
+    </div>
+  ))}
+  <div class="stop junction"><span class="point"></span><strong class="caption">Altdorf</strong></div>
+</div>
+
+<style>
+  .approaches { position: relative; color: var(--md-on-surface-variant); font-size: 13px; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+  .wide, .narrow { vector-effect: non-scaling-stroke; stroke-width: 6; stroke: var(--md-outline); }
+  .narrow { display: none; }
+  .lake { fill: color-mix(in srgb, var(--md-primary) 15%, transparent); }
+  .lake-name {
+    position: absolute; left: 41%; top: 51%; transform: translate(-50%, -50%);
+    font-size: 12px; font-style: italic; color: var(--md-primary);
+  }
+  .A2 { --line: 76%; }
+  .A4 { --line: 28%; }
+  .stop { position: absolute; top: var(--line); left: var(--at); white-space: nowrap; }
+  .point, .caption { position: absolute; left: 0; transform: translateX(-50%); }
+  .caption { bottom: 15px; }
+  .below .caption { top: 15px; bottom: auto; }
+  .point {
+    top: 0; transform: translate(-50%, -50%); border-radius: 50%;
+    width: 11px; height: 11px; background: var(--md-sc-lowest); border: 2px solid var(--md-on-surface-variant);
+  }
+  .start .point {
+    width: auto; height: auto; padding: 1px 6px; border: none; border-radius: 4px;
+    font-weight: 700; color: white; background: #147553; box-shadow: 0 0 0 2px var(--md-sc-low);
+  }
+  .segment { color: var(--md-on-surface); font-weight: 600; }
+  .segment .point {
+    width: clamp(48px, 6cqi, 72px); height: 6px; border: none; border-radius: 0;
+    background: var(--md-on-surface-variant);
+  }
+  .A2 .segment[data-status="unknown"] .point {
+    background: repeating-linear-gradient(90deg, var(--md-on-surface-variant) 0 9px, var(--md-sc-low) 9px 13px);
+  }
+  .segment[data-status="congested"] .point, .segment[data-status="closed"] .point {
+    height: 10px; border-radius: 2px; background: var(--status-warning);
+  }
+  .segment[data-status="closed"] .point { background: var(--status-critical); }
+  .report { display: block; color: var(--closed-ink); }
+  .junction { left: 92%; top: 52%; }
+  .junction .point { width: 15px; height: 15px; border-width: 3px; }
+  @container (width > 810px) {
+    .junction .caption { left: 13px; }
+  }
+
+  @container (max-width: 810px) {
+    .approaches { height: 270px; }
+    .wide, .lake, .lake-name { display: none; }
+    .narrow { display: block; }
+    .A2 { --line: 9%; }
+    .A4 { --line: 91%; }
+    .stop { left: var(--line); top: var(--at); }
+    .stop .caption { left: 15px; top: 0; bottom: auto; transform: translateY(-50%); text-align: left; }
+    .A4 .caption { left: auto; right: 15px; text-align: right; }
+    .A2 .start .caption { left: 22px; }
+    .A4 .start .caption { right: 22px; }
+    .segment .point { width: 36px; transform: translate(-50%, -50%) rotate(90deg); }
+    .junction { left: 48%; top: 94%; }
+  }
+  @container (min-width: 540px) and (max-width: 810px) {
+    .lake { display: block; transform: translate(20%, -7%) scale(.7, 1); }
+    .lake-name { display: block; left: 50%; top: 44%; }
+  }
+</style>
