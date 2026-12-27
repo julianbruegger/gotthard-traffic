@@ -7,6 +7,9 @@ import TrafficMap from './TrafficMap.astro';
 import TrendChart from './TrendChart.astro';
 import ForecastChart from './ForecastChart.astro';
 import DiversionSection from './DiversionSection.astro';
+import Journey from './Journey.astro';
+import ArrivalPlanner from './ArrivalPlanner.astro';
+import '../styles/journey.css';
 import WeekOutlook from './WeekOutlook.astro';
 import InfoSection from './InfoSection.astro';
 import Faq from './Faq.astro';
@@ -25,21 +28,23 @@ interface Props {
 const { lang, data, history, northTrend, southTrend } = Astro.props;
 ---
 
-<main id="main" class="container page">
-  <StatusHero lang={lang} data={data} />
-  <PlannedClosureBanner lang={lang} closures={data.tunnel.plannedClosures ?? []} />
-  <div class="grid-auto">
-    <PortalCard lang={lang} side="north" portal={data.tunnel.north} trend={northTrend} history={history} />
-    <PortalCard lang={lang} side="south" portal={data.tunnel.south} trend={southTrend} history={history} />
-    <PassCard lang={lang} pass={data.pass} />
+<main id="main" class="container page live-home">
+  <div class="trip-pair">
+    <section class="board trip-panel" aria-labelledby="hero-heading">
+      <StatusHero lang={lang} data={data} />
+      <PortalCard lang={lang} side="north" portal={data.tunnel.north} trend={northTrend} history={history} />
+      <PortalCard lang={lang} side="south" portal={data.tunnel.south} trend={southTrend} history={history} />
+      <PassCard lang={lang} pass={data.pass} compact />
+      <PlannedClosureBanner lang={lang} closures={data.tunnel.plannedClosures ?? []} />
+    </section>
+    <Journey lang={lang} />
+  </div>
+  <div class="trip-pair trip-tools">
+    <ArrivalPlanner lang={lang} />
+    <DiversionSection lang={lang} />
   </div>
   <TrafficMap lang={lang} data={data} />
-  <div class="split">
-    <div class="split__main"><ForecastChart lang={lang} /></div>
-    <div class="split__side">
-      <DiversionSection lang={lang} />
-    </div>
-  </div>
+  <ForecastChart lang={lang} />
   <TrendChart lang={lang} history={history} />
   <WeekOutlook lang={lang} />
   <InfoSection lang={lang} />

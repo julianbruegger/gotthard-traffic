@@ -51,7 +51,7 @@ const levels = [
 
   <div class="leave" id="leave" data-dir="north">
     <div class="leave__head">
-      <h3 class="leave__title"><Icon name="schedule" />{t(lang, 'leave.title')}</h3>
+      <h3 class="leave__title"><Icon name="schedule" />{lang === 'de' ? 'Ankunft am Tunnel' : 'Arrival at the tunnel'}</h3>
       <p class="leave__window">{t(lang, 'leave.quiet')}: <strong id="leave-window">–</strong></p>
     </div>
     <div class="leave__cells" id="leave-cells"></div>

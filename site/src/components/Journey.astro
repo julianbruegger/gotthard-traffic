@@ -1,0 +1,38 @@
+---
+import Icon from './Icon.astro';
+import { t, type Lang } from '../lib/i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const de = lang === 'de';
+---
+<section class="trip-panel journey" id="journey" aria-label={t(lang, 'trip.direction')} hidden>
+  <div class="journey__switch" role="group" aria-label={t(lang, 'trip.direction')}>
+    <button type="button" data-trip-portal="north" aria-pressed="true">
+      <Icon name="arrow_down" size={20} />{t(lang, 'trip.south')}
+    </button>
+    <button type="button" data-trip-portal="south" aria-pressed="false">
+      <Icon name="arrow_up" size={20} />{t(lang, 'trip.north')}
+    </button>
+  </div>
+  <div class="journey__sign" aria-live="polite">
+    <svg viewBox="0 0 200 130" fill="none" stroke="currentColor" aria-hidden="true" preserveAspectRatio="none">
+      {Array.from({ length: 19 }, (_, i) => (
+        <path transform={`translate(${i * 9} 0)`} d="M78-24C111 8 47 10 58 37S-7 84 20 106Q42 122-22 154" />
+      ))}
+    </svg>
+    <div class="journey__road"><span>A2</span><span id="journey-direction"></span></div>
+    <h2 id="journey-route"></h2>
+    <p class="journey__current"><span id="journey-queue"></span><strong id="journey-wait"></strong></p>
+  </div>
+  <div class="journey__forecast">
+    <div class="journey__heading">
+      <h3 id="journey-title"></h3>
+      <span id="hero-context" hidden><span id="hero-context-label"></span></span>
+    </div>
+    <div id="journey-hours"></div>
+  </div>
+  <a class="journey__shortcut" href="#diversion-section">
+    <Icon name="split" /><span id="journey-alt">{de ? 'Routen vergleichen' : 'Compare routes'}</span>
+    <strong id="journey-delta"></strong><Icon name="chevron_right" size={18} />
+  </a>
+</section>

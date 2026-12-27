@@ -59,13 +59,13 @@ const roads = [
           <span class="city"><b>A2</b>{city}</span>
           <span class="town">{town}</span>
           <strong class="portal">{portal}</strong>
-          <div class="approach">
+          <button type="button" class="approach" data-trip-portal={side} aria-pressed="false">
             <span class="direction">
               <Icon name={side === 'north' ? 'arrow_down' : 'arrow_up'} size={20} />
               {direction}
             </span>
             <strong id={`map-${side}-label`}><Fragment set:html={`<!--SSR:map-${side}-label-->`} />{map[side].label}<!--/SSR--></strong>
-          </div>
+          </button>
         </div>
       ))}
       {roads.map(({ id, name, number }) => (
@@ -135,7 +135,14 @@ const roads = [
   }
   .portal::before { width: 17px; height: 17px; border: 4px solid var(--ink); }
 
-  .approach { left: var(--town); top: 31%; transform: translate(-50%, -50%); }
+  .approach {
+    left: var(--town); top: 31%; transform: translate(-50%, -50%);
+    background: transparent; border: 1px solid transparent; border-radius: 12px;
+    cursor: pointer; min-height: 44px; padding: 5px 9px;
+  }
+  .approach[aria-pressed="true"], .approach:hover {
+    border-color: var(--ink); background: var(--md-sc-lowest);
+  }
   .direction { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--ink); font-weight: 600; }
   .direction :global(svg) { transform: rotate(-90deg); }
   .south .direction { flex-direction: row-reverse; }
@@ -181,6 +188,7 @@ const roads = [
     .number::after { content: none; }
   }
   @container (max-width: 344px) {
+    .approach { padding: 4px; }
     .map-body { font-size: 13px; margin-inline: -8px; }
     .portal { font-size: 12px; }
     .pass { transform-origin: 50% 64%; transform: scaleY(.8); }

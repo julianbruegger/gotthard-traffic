@@ -147,9 +147,9 @@ final class Format
         } catch (Exception) {
         }
         if ($lang === 'de') {
-            return $startsToday ? 'Geplante Sperrung heute Nacht!' : 'Geplante Tunnelsperrung';
+            return $startsToday ? 'Tunnelsperrung heute' : 'Geplante Tunnelsperrung';
         }
-        return $startsToday ? 'Planned closure tonight!' : 'Planned tunnel closure';
+        return $startsToday ? 'Tunnel closure today' : 'Planned tunnel closure';
     }
 
     /** Detail line, e.g. "Sondertransport – 15.07., 23:00–01:00" (mirrors closureDetail in format.ts). */

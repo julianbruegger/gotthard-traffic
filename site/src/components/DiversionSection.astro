@@ -1,18 +1,32 @@
 ---
 import { t, type Lang } from '../lib/i18n';
+import { lookupPath, routePath } from '../lib/routes';
+import DirectionSelect from './DirectionSelect.astro';
+import Icon from './Icon.astro';
+import '../styles/journey.css';
 
-interface Props {
-  lang: Lang;
-}
+interface Props { lang: Lang }
 const { lang } = Astro.props;
+const de = lang === 'de';
+const home = lookupPath(Astro.url.pathname)?.key === 'home';
 ---
-
-<section class="section diversion" id="diversion-section" aria-labelledby="diversion-title" hidden>
-  <div class="section__titles">
-    <h2 class="section__title" id="diversion-title">{t(lang, 'diversion.title')}</h2>
-    <p class="section__sub" id="diversion-lead"></p>
+<details class="trip-panel trip-tool" id="diversion-section" hidden open>
+  <summary>
+    <Icon name="split" size={24} />
+    <h2 id="diversion-title">{t(lang, 'diversion.title')}</h2>
+    <Icon name="chevron_right" class="icon fold-arrow" size={22} />
+  </summary>
+  <div class="trip-tool__body">
+    <DirectionSelect lang={lang} />
+    <div aria-live="polite">
+      <p id="diversion-lead" class="section__sub"></p>
+      <ol class="route-list" id="diversion-list"></ol>
+    </div>
+    <p class="section__note">{de
+      ? 'Die Balken zeigen die Zusatzzeit gegenüber freier Tunnelfahrt. Umwege sind Schätzungen je nach Start und Ziel, ohne Live-Verkehr.'
+      : 'Bars show extra time compared with a clear tunnel. Detour estimates depend on your route and exclude live traffic.'}</p>
+    {home && <a class="trip-tool__link" href={routePath('alternatives', lang)}>
+      {de ? 'Alle Ausweichrouten' : 'All alternative routes'} <Icon name="chevron_right" size={18} />
+    </a>}
   </div>
-  <p class="section__sub">{t(lang, 'diversion.compare')}</p>
-  <ol class="diversion__list" id="diversion-list" aria-live="polite"></ol>
-  <p class="section__note">{t(lang, 'diversion.disclaimer')}</p>
-</section>
+</details>
