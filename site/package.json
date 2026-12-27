@@ -21,7 +21,8 @@
     "backtest:holidays": "esbuild scripts/backtest-holidays.ts --bundle --platform=node --format=esm --outfile=.astro/backtest-holidays.mjs --log-level=error && node .astro/backtest-holidays.mjs",
     "backtest:astra": "npm run backtest:holidays -- --astra",
     "backtest:challenger": "esbuild scripts/forecast-challenger.ts --bundle --platform=node --format=esm --outfile=.astro/forecast-challenger.mjs --log-level=error && node .astro/forecast-challenger.mjs",
-    "score:history": "node scripts/score-forecast-history.mjs"
+    "score:history": "node scripts/score-forecast-history.mjs",
+    "shadow": "esbuild scripts/shadow-forecast.ts --bundle --platform=node --format=esm --outfile=.astro/shadow-forecast.mjs --log-level=error && node .astro/shadow-forecast.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.3",

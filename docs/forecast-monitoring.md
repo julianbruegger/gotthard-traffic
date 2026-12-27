@@ -84,3 +84,30 @@ The deploy workflow regenerates this configuration.
 Run `php server/cron/tests/test-forecast-history.php` and
 `node site/scripts/test-forecast-history.mjs` for synthetic end-to-end
 checks including DST, reuse of a single build and a simulated regression.
+
+## Daily V2 and V3 comparison
+
+[Daily forecast comparison](../.github/workflows/forecast-shadow.yml) runs after a successful production deploy, at 04:23 and 10:23 UTC, and on manual dispatch from `main`. The second daily attempt checks the first capture and recovers a missed run. It never overwrites a pair. No new host cron job is needed.
+
+The original `forecast-history` archive still records the deployed PHP table. That build may be several days old. To isolate the effect of the ASTRA adjustment, the comparison fits the browser's V2 model once on completed days from `api/observed.php`. Both variants use this fit. The input must have at least 14 days and finish on yesterday or the day before in Zurich. The job ignores the partial current day and rejects stale, unordered or malformed input.
+
+For each portal, save 24 estimated hourly waits in whole minutes for exactly 1, 3, 7, 14 and 30 Swiss calendar days ahead. The private `astra-dated-v3` variant applies the [dated count adjustment](astra-backtest.md) using only bulletins published by the issue date. Public forecasts continue to use `holiday-v2`. No score changes the deployed model.
+
+### Storage and verification
+
+The runner sends one pair over the existing Hostpoint deployment channel. The server checks the Swiss issue date, training cutoff, target dates, adjustment and both sets of hourly predictions. Under an exclusive lock it stores the first pair in `data/forecast-shadow/YYYY-MM-DD.json` and reads it back. It also checks the date, version, build time, future peaks and previous day's observations in the collector's V2 archive. The Actions summary contains the capture time, issue time, observation date and aggregate scores only.
+
+If today's collector file is missing, the pair is still saved and the job reports a failure. Check the collector log and whether the build still covers future dates. Rerun the workflow on `main` after recovery. Missing observations produce a warning. Forecasts for past dates are never regenerated.
+
+### Weekly reports
+
+On Monday in Zurich the server compares the previous Monday through Sunday by **target date**. The next successful run catches up on missed weeks. Read the report in the [Actions summaries](https://github.com/julianbruegger/gotthard-traffic/actions/workflows/forecast-shadow.yml) or in `data/forecast-reports/YYYY-MM-DD.json` on the host, named for the Monday that starts the week. Keep the original archive, pairs and reports together in private backups. The deployment excludes all three directories.
+
+- The outcome comes from the next day's V2 capture. If unavailable, the next day's frozen API observation may supply it. The report counts fallback days.
+- Each lead has at most seven matched dates per week. Both directions need at least 18 measured hours. Missing pairs, missing observations and scored dates are counted separately. Hours without an observation are excluded from both predictions, including the peak comparison.
+- Hourly mean absolute error weights all matched hours equally. Peak error weights dates equally. Waits use ten minutes per measured kilometre. The jam threshold is 35 minutes. Undefined precision and recall are shown as a dash.
+- Easter, 1 May and school travel can overlap. Compare like directions and leads across multiple weeks. A first report may contain no eligible dates. The 30-day comparison needs a full month before the first outcome.
+
+### Tests
+
+Run `php server/cron/tests/test-forecast-shadow.php` from the repository root and `npm test` from `site/`. To inspect a pair locally, save the observed API response under `site/.astro/` and run `npm run shadow -- .astro/observed.json .astro/pair.json` from `site/` with a new output filename. Local files stay separate from the production archive.
