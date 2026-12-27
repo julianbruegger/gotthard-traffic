@@ -4,9 +4,9 @@
 //   legacy   — the previous model (TCS tweet profiles + hand-tuned season); it
 //              never saw this data, so it is a genuine out-of-sample test.
 //   rolling  — the measured model, re-fitted every Monday on ONLY the days before
-//              that Monday, then asked to predict the coming week. This is what
-//              the site would really have shown, so it is the honest score.
-//   in-sample— the measured model fitted on everything (upper bound; not a test).
+//              that Monday, then asked to predict the coming week. BT_DAILY=1
+//              instead refits before every date, as on a fresh live page.
+//   in-sample— the measured model fitted on everything (diagnostic only).
 //   lastweek — naive baseline: "same as the same weekday last week".
 //   mean4wk  — naive baseline: mean of the same weekday over the last four weeks.
 //
@@ -14,11 +14,14 @@
 // Monday refit: 1, 2-3, 4-7), and a pass/fail summary checks the targets.
 //
 // Run:  npm run backtest     (from site/)
+// Limit scoring without removing training history: BT_FROM=2026-11-10 npm run backtest
 
-import { generateDayCurve, calendarLevelOf, OBSERVED_MODEL } from '../src/lib/forecast';
+import { generateDayCurve, calendarLevelOf, OBSERVED_MODEL, ASTRA_MIN_PER_KM as KM_TO_MIN } from '../src/lib/forecast';
 import { fitObservedModel, observedDays, type ObservedDay, type ObservedModel } from '../src/lib/observed-model';
 
-const KM_TO_MIN = 10;          // ASTRA: 10 min per km
+const DAILY = process.env.BT_DAILY === '1';
+const FROM = process.env.BT_FROM ?? '';
+if (FROM && !/^\d{4}-\d{2}-\d{2}$/.test(FROM)) throw new Error('Expected BT_FROM=YYYY-MM-DD');
 const JAM_KM = 3.5;            // forecast.ts "isPeak" / level 'high' threshold
 const MIN_TRAIN_DAYS = 28;     // rolling model needs four weeks before its first prediction
 // Optional overrides for tuning: BT_RW=0.8 BT_TAU=10 npm run backtest
@@ -40,7 +43,7 @@ const dowOf = (iso: string) => new Date(iso + 'T12:00:00Z').getUTCDay();
 
 function curvePred(iso: string, model: ObservedModel | null): Record<Dir, Pred> {
   // 10:00 UTC is mid-day in Zurich in both CET and CEST.
-  const c = generateDayCurve(new Date(iso + 'T10:00:00Z'), 'de', 60, model);
+  const c = generateDayCurve(new Date(iso + 'T10:00:00Z'), 'de', 60, model, model ? undefined : 'previous');
   const pts = c.points.slice(0, 24);
   return {
     n: { wait: pts.map((p) => p.northWait), high: pts.map((p) => p.northWaitHigh) },
@@ -69,18 +72,17 @@ function mean4Pred(iso: string): Record<Dir, Pred> | null {
   return { n: { wait: avg('n'), high: avg('n') }, s: { wait: avg('s'), high: avg('s') } };
 }
 
-// ─── Rolling-origin models (refit every Monday on the past only) ──────────────
+// ─── Rolling-origin models (refit on the past only) ──────────────────────────
 
 const firstDay = observedDays[0].d;
 const rollingCache = new Map<string, ObservedModel | null>();
 function rollingModelFor(iso: string): ObservedModel | null {
-  let monday = iso;
-  while (dowOf(monday) !== 1) monday = addDays(monday, -1);
-  if (!rollingCache.has(monday)) {
-    const train = observedDays.filter((d) => d.d < monday);
-    rollingCache.set(monday, train.length >= MIN_TRAIN_DAYS ? fitObservedModel(train, calendarLevelOf, FIT_OPTS) : null);
+  const cutoff = DAILY ? iso : addDays(iso, -((dowOf(iso) + 6) % 7));
+  if (!rollingCache.has(cutoff)) {
+    const train = observedDays.filter((d) => d.d < cutoff);
+    rollingCache.set(cutoff, train.length >= MIN_TRAIN_DAYS ? fitObservedModel(train, calendarLevelOf, FIT_OPTS) : null);
   }
-  return rollingCache.get(monday) ?? null;
+  return rollingCache.get(cutoff) ?? null;
 }
 
 // ─── Scoring ──────────────────────────────────────────────────────────────────
@@ -145,6 +147,7 @@ for (const day of observedDays) {
   const legacy = curvePred(day.d, null);
   for (const dir of ['n', 's'] as Dir[]) score(legacyFull[dir], day, dir, legacy[dir]);
 
+  if (day.d < FROM) continue;
   const rm = rollingModelFor(day.d);
   const lw = lastWeekPred(day.d);
   const m4 = mean4Pred(day.d);
@@ -157,12 +160,14 @@ for (const day of observedDays) {
     lastweek: lw,
     mean4wk: m4,
   };
-  const horizon = (dowOf(day.d) + 6) % 7 + 1;
+  const horizon = DAILY ? 1 : (dowOf(day.d) + 6) % 7 + 1;
   HORIZONS.forEach(([, test], i) => {
     if (test(horizon)) for (const dir of ['n', 's'] as Dir[]) score(horizonAcc[i][dir], day, dir, preds.rolling[dir]);
   });
   for (const m of MODELS) for (const dir of ['n', 's'] as Dir[]) score(acc[m][dir], day, dir, preds[m][dir]);
 }
+
+if (!evalDays) throw new Error('No comparable days in the evaluation window');
 
 // ─── Report ───────────────────────────────────────────────────────────────────
 
@@ -197,10 +202,15 @@ if (m) {
 }
 
 table(`Legacy model over ALL ${observedDays.length} measured days`, [['legacy', legacyFull]]);
-table(`Common window: ${evalDays} days (rolling model needs ${MIN_TRAIN_DAYS} days of history first)`,
+table(`Common window: ${evalDays} days${FROM ? ' from ' + FROM : ''} (${DAILY ? 'daily' : 'Monday'} refit, at least ${MIN_TRAIN_DAYS} training days)`,
   MODELS.map((name) => [name, acc[name]]));
 
-table('Rolling model by horizon (days ahead of the weekly refit)', HORIZONS.map(([name], i) => [name, horizonAcc[i]]));
+for (const dir of ['n', 's'] as const) {
+  const { tp, fp, fn } = acc.rolling[dir];
+  console.log(`  ${DIR_LABEL[dir]}: detected ${tp} of ${tp + fn} jam days, ${fp} false alarm${fp === 1 ? '' : 's'}`);
+}
+if (!DAILY) table('Rolling model by horizon (days ahead of the weekly refit)',
+  HORIZONS.flatMap(([name], i): [string, Record<Dir, Acc>][] => horizonAcc[i].n.hours ? [[name, horizonAcc[i]]] : []));
 
 console.log('\nMAE per hour by month (minutes), N / S:');
 const months = [...acc.rolling.n.monthAbs.keys()];
@@ -232,7 +242,8 @@ for (const [name, ok, val] of checks) console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${
 console.log(`  ${checks.every(([, ok]) => ok) ? 'ALL TARGETS MET' : `${checks.filter(([, ok]) => !ok).length} of ${checks.length} targets missed`}`);
 
 console.log(`
-Legend: MAE/h = mean absolute error of the hourly wait (minutes); bias > 0 = forecast too high;
+Legend: waits are estimated from hourly queue length at ${KM_TO_MIN} min/km.
+MAE/h = mean absolute error of the hourly wait (minutes); bias > 0 = forecast too high;
 peak-MAE = error of the day's worst wait; timing = hours between forecast and real peak (days ≥30 min);
 in-band = share of hours at or below the busy-day upper edge; level = same low/moderate/high/extreme class;
 jam = day with a ≥${JAM_KM} km (${JAM_KM * KM_TO_MIN} min) peak.`);

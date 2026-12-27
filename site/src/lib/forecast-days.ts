@@ -41,6 +41,8 @@ export interface ForecastDayRow {
   date: string; // Swiss-local "YYYY-MM-DD"
   north: ForecastDirPeak;
   south: ForecastDirPeak;
+  schoolHoliday: boolean;
+  confidence: DayCurve['confidence'];
   holiday: { de: string; en: string } | null;
 }
 
@@ -67,6 +69,8 @@ export function forecastDaySummary(day: Date): ForecastDayRow {
     date: de.isoDate,
     north: dirPeak(de, 'north'),
     south: dirPeak(de, 'south'),
+    schoolHoliday: de.schoolHoliday,
+    confidence: de.confidence,
     holiday: de.context && en.context ? { de: de.context, en: en.context } : null,
   };
 }
@@ -76,6 +80,14 @@ export function forecastDaySummaries(from: Date, count: number): ForecastDayRow[
   const [y, m, d] = swissDayInfo(from).isoDate.split('-').map(Number);
   // Noon UTC is always on the same Swiss calendar day, whatever the DST offset.
   return Array.from({ length: count }, (_, i) => forecastDaySummary(new Date(Date.UTC(y, m - 1, d + i, 12))));
+}
+
+/** Keep the server-rendered table in sync with the charts after a browser refit. */
+export function renderForecastWeek(lang: Lang, now = new Date()): ForecastDayRow[] {
+  const rows = forecastDaySummaries(now, WEEK_TABLE_DAYS);
+  const table = document.getElementById('forecast-week');
+  if (table) table.innerHTML = forecastWeekHtml(rows, lang, rows[0].date);
+  return rows;
 }
 
 // ─── HTML (mirrors server/lib/ForecastTable.php) ─────────────────────────────

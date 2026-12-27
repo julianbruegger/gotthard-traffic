@@ -79,11 +79,15 @@ return false;
 PHP);
 
 $port = 18000 + random_int(0, 999);
+$nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $proc = proc_open(
     [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $tmp, $tmp . '/router.php'],
-    [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+    [0 => ['pipe', 'r'], 1 => ['file', $nullDevice, 'w'], 2 => ['file', $nullDevice, 'w']],
     $pipes,
 );
+if (!is_resource($proc)) {
+    throw new RuntimeException('Failed to start the test server');
+}
 for ($i = 0; $i < 50; $i++) {
     $s = @fsockopen('127.0.0.1', $port);
     if ($s) {

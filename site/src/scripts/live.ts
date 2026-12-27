@@ -3,9 +3,10 @@ import { formatKm, formatQueue, portalFigures, formatWait, dataFreshness, staleM
 import { axesSvg, buildSparkline, type SparklineResult } from '../lib/chart';
 import { fmtTime, fmtIsoDayMonth } from '../lib/swiss-time';
 import { computeQueueTrend } from '../lib/trend';
-import { generateForecast, generateDayCurve, swissDayInfo, type ForecastPoint, type TrafficLevel } from '../lib/forecast';
+import { generateForecast, generateDayCurve, swissDayInfo, swissDayAtOffset, confidenceLabel, type ForecastPoint, type TrafficLevel } from '../lib/forecast';
 import { iconSvg } from '../lib/icons';
-import { forecastDaySummaries } from '../lib/forecast-days';
+import { renderForecastWeek } from '../lib/forecast-days';
+import { OBSERVED_UPDATED_EVENT } from '../lib/observed-live';
 import { buildForecastChart, type ActualPoint, type Direction, type ForecastChartResult } from '../lib/forecast-chart';
 import { historicDatesForWeekday, historicDaySeries, historicMeta } from '../lib/historic-days';
 import { suggestDiversions } from '../lib/diversion';
@@ -317,7 +318,7 @@ function renderDayTabs(now: Date) {
   const items: Array<{ offset: number; label: string; isToday: boolean }> = [];
   for (let i = 0; i < 7; i++) {
     const offset = mondayOffset + i;
-    const from = new Date(now.getTime() + offset * 86_400_000);
+    const from = swissDayAtOffset(now, offset);
     const day = generateForecast(from, lang, 1)[0];
     if (day) items.push({ offset, label: day.dayLabel, isToday: offset === 0 });
   }
@@ -374,7 +375,7 @@ function renderForecastChart(history: HistoryPoint[]) {
 
   const now = new Date();
   const isToday = fchartDayOffset === 0;
-  const from = new Date(now.getTime() + fchartDayOffset * 86_400_000);
+  const from = swissDayAtOffset(now, fchartDayOffset);
   const curve = generateDayCurve(from, lang);
   const nowMin = isToday ? swissDayInfo(now).minuteOfDay : null;
 
@@ -399,7 +400,7 @@ function renderForecastChart(history: HistoryPoint[]) {
     }
   }
 
-  // Real same-weekday historic days, sourced from TCS traffic reports.
+  // Real same-weekday historic days from our ASTRA measurements.
   const dow = new Date(`${curve.isoDate}T12:00:00Z`).getUTCDay();
   const gridMinutes = curve.points.map(p => p.minuteOfDay);
   const dirKey = fchartDirection === 'north' ? 'n' : 's';
@@ -488,7 +489,7 @@ function renderForecastChart(history: HistoryPoint[]) {
       const wh = fchartDirection === 'north' ? p.northWaitHigh : p.southWaitHigh;
       if (w > peak) { peak = w; peakMin = p.minuteOfDay; peakHigh = wh; }
     }
-    const ctx = curve.context ? ` · ${curve.context}` : '';
+    const ctx = (curve.context ? ` · ${curve.context}` : '') + ' · ' + confidenceLabel(curve.confidence, lang);
     // Peak shown as a typical→busy range so a bad day doesn't look like a miss.
     const peakRange = peakHigh > peak + 1 ? `${peak}–${peakHigh}` : `${peak}`;
     subtitle.textContent = peak > 0
@@ -509,7 +510,7 @@ function renderLeaveStrip() {
   const wrap = document.getElementById('leave');
   if (!cells || !win || !wrap) return;
   const now = new Date();
-  const from = new Date(now.getTime() + fchartDayOffset * 86_400_000);
+  const from = swissDayAtOffset(now, fchartDayOffset);
   const day = generateForecast(from, lang, 1)[0];
   if (!day) return;
   const nowHour = fchartDayOffset === 0 ? Math.floor(swissDayInfo(now).minuteOfDay / 60) : -1;
@@ -709,10 +710,9 @@ const LEVEL_ICON = { low: 'check_circle', moderate: 'error', high: 'warning', ex
 function renderWeek() {
   const container = document.getElementById('week-days');
   if (!container) return;
-  const days = generateForecast(new Date(), lang, 7);
-  // Peak minutes from the same per-day summary the server-rendered table below
-  // uses (forecast-days.ts), so bars and table always show the same numbers.
-  const summaries = forecastDaySummaries(new Date(), 7);
+  const now = new Date();
+  const days = generateForecast(now, lang, 7);
+  const summaries = renderForecastWeek(lang, now);
   const prefix = lang === 'de' ? '' : '/en';
   const peaks = days.map((d, i) => ({
     n: summaries[i].north.peakMin,
@@ -832,7 +832,10 @@ tick();
 setInterval(() => { if (!document.hidden) tick(); }, POLL_INTERVAL_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
-// Week outlook + holiday context are calendar-based — rendered on load and again when the Swiss date changes
+window.addEventListener(OBSERVED_UPDATED_EVENT, () => {
+  renderWeek();
+  renderForecastChart(lastHistory);
+});
 renderWeek();
 renderHeroContext();
 // Day tabs + portal toggle are calendar-based too — set up once, no polling needed

@@ -14,15 +14,17 @@
 //   directions  what "north"/"south" mean (portal of the queue, NOT travel direction)
 //   quietMin    peaks below this many minutes count as "no relevant queue"
 //   days[]      { date, north: { peakMin, peakHour, peakKm, busyMin }, south: {…}, holiday: { de, en } | null }
+import { MODEL_VERSION, POLICY } from '../lib/forecast';
 import type { APIRoute } from 'astro';
 import { FORECAST_DAYS, QUIET_PEAK_MIN, forecastDaySummaries } from '../lib/forecast-days';
 
 export const GET: APIRoute = () => {
   const now = new Date();
   const body = {
+    modelVersion: MODEL_VERSION,
     generated: now.toISOString(),
     timezone: 'Europe/Zurich',
-    method: 'Calendar forecast: hourly profiles fitted to our own ASTRA readings at the tunnel, seasonal and holiday effects from TCS jam reports 2016-2026; waiting time ≈ 10 min per km of queue.',
+    method: POLICY === 'previous' ? 'ASTRA weekday and monthly model with legacy holiday multipliers.' : 'Calendar forecast: hourly profiles fitted to our own ASTRA readings at the tunnel, directional Easter profiles, regional school calendars and public holidays; waiting time ≈ 10 min per km of queue.',
     directions: {
       north: 'Queue at the north portal Göschenen = traffic heading south (towards Italy)',
       south: 'Queue at the south portal Airolo = traffic heading north (towards northern Switzerland)',

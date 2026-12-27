@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 $root = dirname(__DIR__, 3);
+require __DIR__ . '/run-php.php';
 require $root . '/server/lib/CrawlerLog.php';
 
 $tmp = sys_get_temp_dir() . '/crawler-test-' . bin2hex(random_bytes(4));
@@ -79,7 +80,8 @@ $a['summary of missing file is empty objects'] = str_contains($empty, '"totals":
 // Never throws: unwritable target and corrupt file.
 $threw = false;
 try {
-    CrawlerLog::record('GPTBot', '/', '/proc/definitely/not/writable.json', $day1);
+    // $file is a regular file, so a child path cannot be created on any OS.
+    CrawlerLog::record('GPTBot', '/', $file . '/unwritable.json', $day1);
     file_put_contents($tmp . '/corrupt.json', '{not json');
     CrawlerLog::record('GPTBot', '/', $tmp . '/corrupt.json', $day1);
 } catch (Throwable) {
@@ -106,7 +108,7 @@ function run_api(string $script, array $get, string $ua): string
         . '$_SERVER["HTTP_USER_AGENT"] = ' . var_export($ua, true) . ';'
         . '$_SERVER["REQUEST_URI"] = "/api/' . basename($script) . '";'
         . 'require ' . var_export($script, true) . ';';
-    return (string) shell_exec('php -d display_errors=1 -r ' . escapeshellarg($code) . ' 2>&1');
+    return runPhp($code);
 }
 
 $sumDe = run_api($deploy . '/api/summary.php', [], 'Mozilla/5.0 (compatible; PerplexityBot/1.0)');

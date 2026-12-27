@@ -28,6 +28,8 @@
 //              after the October holidays), so for dates just after the data
 //              ends the month correction is blended towards this recent level,
 //              fading out with distance (a stale export falls back gracefully).
+//   persist    for short horizons, blend the calendar prediction with the
+//              last two occurrences of the same weekday in actual km.
 
 import observed from '../data/observed-days.json';
 
@@ -46,7 +48,8 @@ export interface ObservedModel {
   monthCorr: Record<Dir, number[]>;    // [month 0–11] posterior correction
   recentCorr: Record<Dir, number>;     // effective correction over the last RECENT_DAYS days
   recentGroup: Record<Dir, number[]>;  // same, per weekday group (see weekdayGroup)
-  persist: Record<Dir, number[][][]>;  // [dow][k][hour] normalised hourly km of the last same-weekday days, newest first
+  persist: (ObservedDay | undefined)[][]; // [dow][0 = last seven days, 1 = previous seven days]
+  recentPeaks: Record<Dir, (number | null)[]>; // Mon–Thu / Fri–Sun, pooled with the latest week
   persistWeight: number;
   persistTau: number;
   recentWeight: number;
@@ -89,9 +92,6 @@ export interface FitOptions {
 const DEFAULT_FIT: Required<FitOptions> = {
   recentWeight: 0.8, recentTau: 14, peakScale: 0.75, persistWeight: 0.8, persistTau: 20,
 };
-/** Number of recent same-weekday days kept for the persistence term, and their decay per week back. */
-const PERSIST_DAYS = 4;
-const PERSIST_DECAY = 0.6;
 
 export const observedDays: ObservedDay[] = (observed as { days: ObservedDay[] }).days;
 export const observedMeta = (observed as { meta: { firstReading: string; lastReading: string; readings: number } }).meta;
@@ -124,20 +124,8 @@ function quantile(sorted: number[], q: number): number {
 const smooth = (row: number[]) =>
   row.map((_, h) => (row[(h + 23) % 24] + 2 * row[h] + row[(h + 1) % 24]) / 4);
 
-/** Replace missing hours by the nearest known value (a day needs most hours to get here). */
-function fillGaps(hours: (number | null)[]): number[] {
-  return hours.map((v, h) => {
-    if (v !== null) return v;
-    for (let d = 1; d < 24; d++) {
-      const a = hours[h - d], b = hours[h + d];
-      if (a != null) return a;
-      if (b != null) return b;
-    }
-    return 0;
-  });
-}
-
 const round = (v: number, d = 3) => +v.toFixed(d);
+const dayNumber = (iso: string) => Date.parse(iso + 'T12:00:00Z') / 86_400_000;
 
 /**
  * Fit the model on a set of observed days. `levelOf` returns the calendar
@@ -163,9 +151,33 @@ export function fitObservedModel(
   const dowDays = new Array(7).fill(0);
   for (const x of meta) { monthDays[x.m]++; dowDays[x.dow]++; }
 
+  const sorted = days.map((d) => d.d).sort();
+  const lastIso = sorted[sorted.length - 1];
+  // Keep gaps in place: a missing week must not promote an older queue.
+  const persist: ObservedModel['persist'] = Array.from({ length: 7 }, () => []);
+  for (const { day, dow } of meta) {
+    const age = dayNumber(lastIso) - dayNumber(day.d);
+    if (age < 14) persist[dow][Math.floor(age / 7)] = day;
+  }
+
   const fitDir = (dir: Dir) => {
     const vol = meta.map((x) => dayVolume(x.day[dir]));
     const lvl = meta.map((x) => Math.max(1e-6, x.level[dir]));
+    const recentPeaks = [0, 1].map(group => {
+      const week: number[] = [], similar: number[] = [];
+      for (const { day, dow } of meta) {
+        const age = dayNumber(lastIso) - dayNumber(day.d);
+        if (age >= 14) continue;
+        const values = day[dir].filter((v): v is number => v !== null);
+        if (values.length < 18) continue;
+        const peak = Math.max(...values);
+        if (age < 7) week.push(peak);
+        if (Number(dow === 0 || dow >= 5) === group) similar.push(peak);
+      }
+      if (week.length < 4 || similar.length < 3) return null;
+      const median = (v: number[]) => quantile(v.sort((a, b) => a - b), .5);
+      return (median(week) + median(similar)) / 2;
+    });
 
     // Alternate between weekday volume and month correction (separates
     // "Sundays are busy" from "August is busy").
@@ -173,7 +185,12 @@ export function fitObservedModel(
     const dowVol = new Array(7).fill(0);
     for (let iter = 0; iter < 10; iter++) {
       const dSum = new Array(7).fill(0), dCnt = new Array(7).fill(0);
-      meta.forEach((x, i) => { dSum[x.dow] += vol[i] / (lvl[i] * corr[x.m]); dCnt[x.dow]++; });
+      // A completely quiet month has zero volume and a zero correction.
+      // It contributes zero here, otherwise 0/0 poisons the next iteration.
+      meta.forEach((x, i) => {
+        if (corr[x.m] > 0) dSum[x.dow] += vol[i] / (lvl[i] * corr[x.m]);
+        dCnt[x.dow]++;
+      });
       for (let w = 0; w < 7; w++) dowVol[w] = dCnt[w] ? dSum[w] / dCnt[w] : 0;
 
       const mSum = new Array(12).fill(0), mCnt = new Array(12).fill(0);
@@ -218,7 +235,6 @@ export function fitObservedModel(
     );
     // Recent effective correction: measured volume over the last RECENT_DAYS
     // days relative to what shape × calendar level alone would predict.
-    const lastIso = meta.reduce((a, x) => (x.day.d > a ? x.day.d : a), '');
     const cutoff = new Date(Date.parse(lastIso + 'T12:00:00Z') - (RECENT_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
     let obsSum = 0, predSum = 0;
     meta.forEach((x, i) => {
@@ -244,31 +260,19 @@ export function fitObservedModel(
       return round((gN[g] * raw + GROUP_SHRINK * recent) / (gN[g] + GROUP_SHRINK));
     });
 
-    // Last same-weekday days, normalised by their own calendar level and month
-    // correction so a holiday week does not leak into a normal one.
-    const persist: number[][][] = Array.from({ length: 7 }, () => []);
-    meta
-      .map((x, i) => ({ x, k: lvl[i] * post[x.m] }))
-      .sort((a, b) => (a.x.day.d < b.x.day.d ? 1 : -1))
-      .forEach(({ x, k }) => {
-        if (persist[x.dow].length >= PERSIST_DAYS) return;
-        if (x.day[dir].filter((v) => v !== null).length < 18) return;
-        persist[x.dow].push(fillGaps(x.day[dir]).map((v) => round(v / k)));
-      });
-
-    return { shape, high, corr: post.map((v) => round(v)), recent: round(recent), recentGroup, persist };
+    return { shape, high, corr: post.map((v) => round(v)), recent: round(recent), recentGroup, recentPeaks };
   };
 
   const n = fitDir('n');
   const s = fitDir('s');
-  const sorted = days.map((d) => d.d).sort();
   return {
     shape: { n: n.shape, s: s.shape },
     high: { n: n.high, s: s.high },
     monthCorr: { n: n.corr, s: s.corr },
     recentCorr: { n: n.recent, s: s.recent },
     recentGroup: { n: n.recentGroup, s: s.recentGroup },
-    persist: { n: n.persist, s: s.persist },
+    recentPeaks: { n: n.recentPeaks, s: s.recentPeaks },
+    persist,
     persistWeight: opts.persistWeight,
     persistTau: opts.persistTau,
     recentWeight: opts.recentWeight,
@@ -276,7 +280,7 @@ export function fitObservedModel(
     monthDays,
     dowDays,
     dateStart: sorted[0],
-    dateEnd: sorted[sorted.length - 1],
+    dateEnd: lastIso,
     days: days.length,
   };
 }
@@ -286,34 +290,49 @@ export function observedDayProfiles(
   model: ObservedModel,
   isoDate: string,
   level: { n: number; s: number },
+  calibrate = false,
 ): { n: number[]; s: number[]; nHigh: number[]; sHigh: number[] } | null {
   const dow = dowOf(isoDate);
   if (model.dowDays[dow] < MIN_DOW_DAYS) return null;
   const m = monthOf(isoDate);
   // Blend towards the recent level for dates shortly after the data ends.
-  const gap = (Date.parse(isoDate + 'T12:00:00Z') - Date.parse(model.dateEnd + 'T12:00:00Z')) / 86_400_000;
+  const gap = dayNumber(isoDate) - dayNumber(model.dateEnd);
   const w = gap > 0 ? model.recentWeight * Math.exp(-(gap - 1) / model.recentTau) : 0;
   const g = weekdayGroup(dow);
   const kN = level.n * ((1 - w) * model.monthCorr.n[m] + w * model.recentGroup.n[g]);
   const kS = level.s * ((1 - w) * model.monthCorr.s[m] + w * model.recentGroup.s[g]);
-  // Same-weekday persistence: blend the typical curve with the exponentially
-  // weighted mean of the last same-weekday days (already at level 1).
+  // A recent measurement already reflects that week's traffic level. Applying
+  // a second month/recent correction can amplify a single holiday for weeks.
   const pw = gap > 0 ? model.persistWeight * Math.exp(-(gap - 1) / model.persistTau) : 0;
+  const [last, previous] = model.persist[dow];
   const blend = (dir: Dir, k: number) => {
-    const shape = model.shape[dir][dow];
-    const days = model.persist[dir][dow];
-    if (pw <= 0 || !days.length) return shape.map((v) => round(v * k));
-    let wsum = 0;
-    const avg = new Array(24).fill(0);
-    days.forEach((d, i) => {
-      const wi = Math.pow(PERSIST_DECAY, i);
-      wsum += wi;
-      for (let h = 0; h < 24; h++) avg[h] += wi * d[h];
+    return model.shape[dir][dow].map((v, h) => {
+      const base = v * k;
+      const latest = last?.[dir][h];
+      if (pw <= 0 || latest == null) return round(base);
+      // Give half of the recent weight to the median of the three estimates.
+      // A repeated queue retains its size. A lone peak between quiet weeks
+      // has less influence, especially when averaging on the square-root scale.
+      const older = previous?.[dir][h] ?? base;
+      const median = [base, latest, older].sort((a, b) => a - b)[1];
+      const recent = (Math.sqrt(latest) + Math.sqrt(median)) / 2;
+      return round(((1 - pw) * Math.sqrt(base) + pw * recent) ** 2);
     });
-    return shape.map((v, h) => round(((1 - pw) * v + pw * (avg[h] / wsum)) * k));
   };
-  const nTyp = blend('n', kN);
-  const sTyp = blend('s', kS);
+  // Hourly averages smear peaks over the surrounding hours. Narrow the
+  // typical curve while preserving its peak. Anchor near-term peaks to two
+  // robust local estimates, fading back to the calendar with distance.
+  const typical = (dir: Dir, k: number) => {
+    const curve = blend(dir, k);
+    const pk = Math.max(...curve);
+    if (!calibrate || pk === 0) return curve;
+    const recent = model.recentPeaks[dir][Number(dow === 0 || dow >= 5)];
+    const weight = gap > 0 ? .5 * Math.exp(-(gap - 1) / 10) : 0;
+    const target = pk + weight * ((recent ?? pk) - pk);
+    return curve.map(v => round(target * (v / pk) ** 1.5));
+  };
+  const nTyp = typical('n', kN);
+  const sTyp = typical('s', kS);
   const band = (dir: Dir, k: number, typ: number[]) =>
     model.high[dir][dow].map((v, h) => round(Math.max(v * k, typ[h] * 1.15)));
   return { n: nTyp, s: sTyp, nHigh: band('n', kN, nTyp), sHigh: band('s', kS, sTyp) };

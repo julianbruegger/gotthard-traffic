@@ -1,9 +1,7 @@
 // Asserts that Swiss-time formatting is independent of the process timezone.
 // Run: node scripts/test-swiss-time.mjs   (needs Node >= 22.18 for TS type stripping)
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const mod = fileURLToPath(new URL('../src/lib/swiss-time.ts', import.meta.url));
+const mod = new URL('../src/lib/swiss-time.ts', import.meta.url).href;
 
 const child = `
 import { fmtTime, fmtDateTime, fmtDayMonth, swissIsoDate, fmtIsoDayMonth } from ${JSON.stringify(mod)};

@@ -154,6 +154,22 @@ try {
 
     $store->insert($result, $now);
 
+    // First successful run per Swiss day. A monitoring failure must never
+    // interrupt collection, alerts or retention.
+    if ($lockHandle !== false && ($config['forecast_history_enabled'] ?? true)) {
+        try {
+            require_once __DIR__ . '/../lib/ForecastHistory.php';
+            ForecastHistory::capture(
+                __DIR__ . '/../forecast-days.json',
+                __DIR__ . '/../data/forecast-history',
+                new DateTimeImmutable(),
+                static fn () => $store->observedRows(3)
+            );
+        } catch (Throwable $e) {
+            @file_put_contents($errorLogPath, '[' . iso_now() . '] forecast archive failed (' . get_class($e) . ")\n", FILE_APPEND);
+        }
+    }
+
     // Hourly weather history (advisory, non-fatal): never let a weather problem
     // or a not-yet-migrated table stop the traffic snapshot above.
     if (($config['weather_enabled'] ?? true)) {
