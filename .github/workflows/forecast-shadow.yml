@@ -1,0 +1,63 @@
+name: Daily forecast comparison
+
+on:
+  schedule:
+    # UTC. A second attempt recovers a missed run without replacing the first pair.
+    - cron: '23 4,10 * * *'
+  workflow_dispatch: {}
+  workflow_call: {}
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: Hostpoint
+    timeout-minutes: 12
+    concurrency:
+      group: forecast-shadow
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Issue prospective hourly forecasts from the same observations
+        working-directory: site
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://gotthard.jubr.app' }}
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          curl -fsSL --retry 4 --retry-delay 10 --max-time 60 \
+            "${SITE_URL%/}/api/observed.php" -o "$RUNNER_TEMP/observed.json"
+          npm run shadow -- "$RUNNER_TEMP/observed.json" "$RUNNER_TEMP/pair.json"
+      - name: Verify the V2 capture and archive the first daily pair
+        env:
+          SSH_KEY: ${{ secrets.HOSTPOINT_SSH_KEY }}
+          SSH_HOST: ${{ secrets.HOSTPOINT_HOST }}
+          SSH_USER: ${{ secrets.HOSTPOINT_USER }}
+          REMOTE_PATH: ${{ secrets.HOSTPOINT_PATH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/shadow_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          unset SSH_KEY
+          host=$(printf '%s' "$SSH_HOST" | tr -d '[:space:]')
+          user=$(printf '%s' "$SSH_USER" | tr -d '[:space:]')
+          path=$(printf '%s' "$REMOTE_PATH" | tr -d '[:space:]')
+          test -n "$host" && test -n "$user" && test -n "$path" || exit 1
+          ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=30 "$user@$host" \
+            "cd $(printf '%q' "$path") && php cron/forecast-shadow.php" \
+            < "$RUNNER_TEMP/pair.json" > "$RUNNER_TEMP/summary.json"
+      - name: Report archive health and completed weeks
+        run: node site/scripts/shadow-summary.mjs "$RUNNER_TEMP/summary.json"

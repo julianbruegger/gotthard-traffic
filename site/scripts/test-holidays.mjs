@@ -13,6 +13,7 @@ const load = async (previous = false) => {
         "export * from './src/lib/travel-calendar';",
         "export * from './scripts/holiday-fit';",
         "export * from './scripts/astra-demand';",
+        "export * from './scripts/shadow-forecast';",
       ].join('\n'),
       resolveDir: process.cwd(), loader: 'ts',
     },
@@ -21,7 +22,7 @@ const load = async (previous = false) => {
   });
   return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'));
 };
-const { generateDayCurve, generateForecast, forecastDaySummary, travelDay, travelLevel, shiftIso,
+const { generateDayCurve, generateForecast, forecastDaySummary, travelDay, travelLevel, shiftIso, issue,
   swissDayAtOffset, swissDayInfo, easterSundayIso, seasonAt, mergeReports, fitTemplates, sources, hourlyPath, astraDemand,
 } = await load();
 const date = iso => new Date(iso + 'T12:00:00Z');
@@ -131,4 +132,25 @@ assert.deepEqual(counts(may, '2002-01-01'),
   { monthly: 1, dated: 1, monthYears: 0, annualYears: 0, eventYears: 0 });
 assert.equal(astraDemand([byMonth('2026-04')])(goodFriday, asOf).dated, 1);
 assert.ok(counts(travelDay('2026-08-09'), '2026-08-08').eventYears >= 3);
-console.log('Holiday calendars, confidence, source merging, ASTRA history, date cutoffs and rollback passed');
+const training = JSON.parse(readFileSync('src/data/observed-days.json', 'utf8')).days;
+const last = training.at(-1);
+const origin = shiftIso(last.d, 1);
+const instant = date(origin);
+const pair = issue(training, instant);
+assert.equal(pair.baseline, 'holiday-v2');
+assert.equal(pair.trainingThrough, last.d);
+assert.deepEqual(pair.forecasts.map(f => f.lead), [1, 3, 7, 14, 30]);
+assert.deepEqual(issue([...training, { ...last, d: origin }], instant), pair, 'Never fit a partial day');
+assert.throws(() => issue(training, date(shiftIso(origin, 2))), /Stale/);
+assert.throws(() => issue([...training, last], instant), /Invalid/);
+assert.throws(() => issue([...training, { ...last, d: shiftIso(origin, 1) }], instant), /Invalid/);
+assert.throws(() => fallback.issue(training, instant), /holiday-v2/);
+for (const f of pair.forecasts) {
+  assert.equal(f.date, shiftIso(origin, f.lead));
+  const points = generateDayCurve(date(f.date), 'en', 60).points.slice(0, 24);
+  assert.deepEqual(f.v2.n, points.map(p => p.northWait));
+  assert.deepEqual(f.v2.s, points.map(p => p.southWait));
+  assert.equal(f.factor, counts(travelDay(f.date), origin).dated);
+  for (const dir of ['n', 's']) assert.deepEqual(f.v3[dir], f.v2[dir].map(v => Math.round(v * f.factor)));
+}
+console.log('Holiday calendars, ASTRA history, rollback and prospective V2/V3 pairs passed');

@@ -222,3 +222,8 @@ jobs:
           must_be_blocked schema.sql
           must_be_blocked lib/Db.php
 
+  forecast-comparison:
+    needs: build-and-deploy
+    uses: ./.github/workflows/forecast-shadow.yml
+    secrets: inherit
+
