@@ -180,19 +180,22 @@ final class SnapshotStore
 
     /**
      * Slim rows for the observed-days aggregate (see ObservedDays): the last
-     * $days days, oldest first. Filters on fetched_at so the index is used.
+     * $days days, oldest first. Fetch one row at a time to avoid building
+     * a PHP array of up to 175,000 associative arrays for a year's history.
      */
-    public function observedRows(int $days = 365): array
+    public function observedRows(int $days = 365): Generator
     {
         $stmt = $this->pdo->prepare(
             'SELECT fetched_at, tunnel_status, closure_reason,
                     north_queue_km, south_queue_km
                FROM gotthard_snapshots
               WHERE fetched_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL :days DAY)
-              ORDER BY fetched_at ASC'
+              ORDER BY fetched_at ASC, id ASC'
         );
         $stmt->bindValue(':days', $days, PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetchAll();
+        while ($row = $stmt->fetch()) {
+            yield $row;
+        }
     }
 }

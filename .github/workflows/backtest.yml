@@ -5,22 +5,55 @@ on:
     paths:
       - 'site/src/lib/forecast*.ts'
       - 'site/src/lib/observed-model.ts'
-      - 'site/src/data/observed-days.json'
-      - 'site/scripts/backtest-forecast.ts'
+      - 'site/src/lib/*calendar*.ts'
+      - 'site/src/lib/holiday-model.ts'
+      - 'site/src/data/*.json'
+      - 'site/scripts/*holiday*'
+      - 'site/scripts/*astra*'
+      - 'site/scripts/*forecast*'
+      - 'site/scripts/build-archive-traffic.py'
+      - '.github/workflows/backtest.yml'
   workflow_dispatch: {}
+  schedule:
+    - cron: '10 5 1 * *'
+
+permissions:
+  contents: read
 
 jobs:
   backtest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-      # package-lock.json is out of sync with package.json, so npm ci would fail.
       - name: Install dependencies
         working-directory: site
-        run: npm install
-      - name: Backtest (pass/fail summary against the #56 targets is in the log)
+        run: npm ci
+      - name: Validate archived facts and calendars
         working-directory: site
-        run: npm run backtest | tee "$GITHUB_STEP_SUMMARY"
+        run: |
+          python scripts/build-archive-traffic.py --check
+          python scripts/build-school-holidays.py --check
+          python scripts/build-astra.py --check
+      - name: Replay the checked-in forecast
+        working-directory: site
+        run: |
+          npm run backtest >> "$GITHUB_STEP_SUMMARY"
+          npm run backtest:holidays >> "$GITHUB_STEP_SUMMARY"
+          npm run backtest:astra >> "$GITHUB_STEP_SUMMARY"
+          npm run backtest:challenger >> "$GITHUB_STEP_SUMMARY"
+      - name: Check upstream calendar changes without publishing
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: site
+        run: |
+          python -m pip install holidays==0.83
+          python scripts/build-school-holidays.py --revision develop
+          python scripts/build-school-holidays.py --check
+          if ! git diff --quiet -- src/data/school-holidays.json; then
+            echo '### Calendar changes available for review' >> "$GITHUB_STEP_SUMMARY"
+            git diff --stat -- src/data/school-holidays.json >> "$GITHUB_STEP_SUMMARY"
+            npm run backtest:holidays >> "$GITHUB_STEP_SUMMARY"
+            echo '::warning::Calendar changes detected. Review the diff and update the pinned source before releasing.'
+          fi

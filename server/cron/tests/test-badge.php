@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 $root = dirname(__DIR__, 3);
+require __DIR__ . '/run-php.php';
 require $root . '/server/lib/Badge.php';
 
 $now = new DateTimeImmutable('2026-11-11T09:30:00Z');
@@ -61,7 +62,7 @@ foreach (glob($root . '/server/lib/*.php') as $f) {
 copy($root . '/server/api/badge.php', $tmp . '/api/badge.php');
 copy($root . '/site/src/data/translations.json', $tmp . '/translations.json');
 $code = '$_GET = ["lang" => "en", "dir" => "north"]; require ' . var_export($tmp . '/api/badge.php', true) . ';';
-$out = (string) shell_exec('php -d display_errors=1 -r ' . escapeshellarg($code) . ' 2>&1');
+$out = runPhp($code);
 $a['endpoint: svg without db'] = str_starts_with($out, '<svg') && str_contains($out, 'Gotthard north: no data');
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
 foreach ($it as $f) {

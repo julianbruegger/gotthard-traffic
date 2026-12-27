@@ -23,7 +23,10 @@ export function currentObservedDays(): ObservedDay[] {
 
 function isDay(x: unknown): x is ObservedDay {
   const d = x as ObservedDay;
-  return !!d && typeof d.d === 'string' && Array.isArray(d.n) && Array.isArray(d.s) && d.n.length === 24 && d.s.length === 24;
+  const hours = (a: unknown) => Array.isArray(a) && a.length === 24 &&
+    a.every((v) => v === null || (Number.isFinite(v) && v >= 0));
+  return !!d && typeof d.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.d) &&
+    Number.isFinite(Date.parse(d.d)) && hours(d.n) && hours(d.s);
 }
 
 async function loadRuntimeDays(): Promise<void> {
@@ -31,10 +34,13 @@ async function loadRuntimeDays(): Promise<void> {
     const res = await fetch('/api/observed.php', { cache: 'no-cache' });
     if (!res.ok) return;
     const json = (await res.json()) as { days?: unknown };
-    const days = Array.isArray(json.days) ? json.days.filter(isDay) : [];
-    if (days.length < 14) return;
-    current = days;
+    const days = json.days;
+    if (!Array.isArray(days) || days.length < 14 || !days.every(isDay)) return;
+    if (days.some((day, i) => i > 0 && day.d <= days[i - 1].d)) return;
+    // A stale server cache must not replace a newer bundled export.
+    if (days[days.length - 1].d < current[current.length - 1]?.d) return;
     setObservedDays(days);
+    current = days;
     window.dispatchEvent(new Event(OBSERVED_UPDATED_EVENT));
   } catch {
     // Offline or no PHP backend: keep the bundled data.

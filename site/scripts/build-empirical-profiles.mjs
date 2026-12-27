@@ -15,65 +15,14 @@
 // Index units match forecast.ts: 0 = free flow, 10 ≈ 10 km / 90 min jam. TCS reports
 // ~10 min delay per km, so we use km directly as the congestion index (capped display).
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { readReports, parseReport } from './tcs-reports.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(__dirname, '..', '..');
-// The scraped TCS tweet history is not part of the repository (third-party
-// content). Pass its path as the first argument or via TCS_TWEETS_FILE.
-const SRC_ARG = process.argv[2] ?? process.env.TCS_TWEETS_FILE;
-if (!SRC_ARG) {
-  console.error('Usage: node scripts/build-empirical-profiles.mjs <path/to/tcs_gotthard_tweets.json>  (or set TCS_TWEETS_FILE)');
-  process.exit(1);
-}
-const SRC = resolve(process.cwd(), SRC_ARG);
-if (!existsSync(SRC)) {
-  console.error(`Input file not found: ${SRC}`);
-  process.exit(1);
-}
-const OUT = resolve(__dirname, '..', 'src', 'data', 'empirical-profiles.json');
+const OUT = new URL('../src/data/empirical-profiles.json', import.meta.url);
 
 // SEASON weights from forecast.ts (Jan..Dec). Used to express the empirical
 // spring magnitudes on the same scale the model extrapolates to other months.
 const SEASON = [0.25, 0.25, 0.45, 0.65, 0.6, 0.75, 1.0, 1.0, 0.75, 0.6, 0.35, 0.25];
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const dec = (s) => s.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
-
-// Swiss local time. DST 2026 starts Sun 29 Mar 01:00 UTC; the whole later window
-// is CEST (UTC+2). Before that instant it is CET (UTC+1).
-const DST_START = Date.UTC(2026, 2, 29, 1, 0, 0);
-function toSwiss(d) {
-  const off = d.getTime() >= DST_START ? 2 : 1;
-  return new Date(d.getTime() + off * 3_600_000);
-}
-
-function direction(txt) {
-  if (/Luzern\s*-?>\s*Gotthard/.test(txt)) return 'N';
-  if (/Chiasso\s*-?>\s*Gotthard/.test(txt)) return 'S';
-  return null; // exits / incidents in the far direction — ignored for the profile
-}
-
-// Longest plausible A2 approach queue. The Gotthard north approach only runs
-// ~40 km from Beckenried to Göschenen, so anything beyond ~30 km is a TCS typo
-// (e.g. "90 km Stau") and gets clamped rather than skewing the peaks.
-const MAX_KM = 30;
-
-// Congestion index from a report. Non-congestion incident-only tweets return null
-// (an Unfall or closure is not a recurring weekday pattern we can predict).
-function congestionIndex(txt) {
-  // Allow a decimal (e.g. "2.3 km"); the old `\d+` matched the fractional digits
-  // of "2.33333 km" and produced absurd values.
-  const km = txt.match(/(\d+(?:[.,]\d+)?)\s*km\s*Stau/);
-  if (km) return Math.min(MAX_KM, +km[1].replace(',', '.'));
-  if (/Stau|Überlastung|stockend|Kolonne|zäh/.test(txt)) return 1.5;
-  return null;
-}
-
-const isoDayOf = (swiss) => swiss.toISOString().slice(0, 10);
 
 // ─── Holiday travel windows, generated for every year in the data range ─────────
 // The tweet history spans ~2016–2026, so the holiday effect (and the exclusion of
@@ -127,7 +76,7 @@ function holidayOf(iso) {
 
 // ─── Load & bucket ─────────────────────────────────────────────────────────────
 
-const tweets = JSON.parse(readFileSync(SRC, 'utf8'));
+const tweets = readReports();
 
 // bucket[dir][iso][hour] = max index observed in that Swiss-local hour
 const bucket = { N: {}, S: {} };
@@ -136,14 +85,11 @@ let firstIso = '9999';
 let lastIso = '0000';
 
 for (const t of tweets) {
-  const txt = dec(t.text);
-  const dir = direction(txt);
-  if (!dir) continue;
-  const idx = congestionIndex(txt);
-  if (idx == null) continue;
-  const s = toSwiss(new Date(t.created_at));
-  const iso = isoDayOf(s);
-  const h = s.getUTCHours();
+  const report = parseReport(t);
+  if (!report) continue;
+  const { iso, minute: minuteOfDay, value: idx } = report;
+  const h = Math.floor(minuteOfDay / 60);
+  const dir = report.dir.toUpperCase();
   (bucket[dir][iso] ??= {})[h] = Math.max(bucket[dir][iso][h] ?? 0, idx);
   used++;
   if (iso < firstIso) firstIso = iso;

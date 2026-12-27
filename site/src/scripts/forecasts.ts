@@ -2,9 +2,10 @@
 // calendar of expected peak congestion. Everything here is calendar-based —
 // computed in the browser so it is always relative to "today".
 import { isLang, DEFAULT_LANG, t } from '../lib/i18n';
-import { generateDayCurve, generateForecast, swissDayInfo, type DayCurve, type TrafficLevel } from '../lib/forecast';
+import { generateDayCurve, generateForecast, swissDayInfo, swissDayAtOffset, confidenceLabel, type DayCurve, type TrafficLevel } from '../lib/forecast';
 import { iconSvg } from '../lib/icons';
 import { OBSERVED_UPDATED_EVENT } from '../lib/observed-live';
+import { renderForecastWeek } from '../lib/forecast-days';
 
 const lang = (() => {
   const attr = document.documentElement.dataset.lang;
@@ -32,7 +33,7 @@ function renderDayChips() {
   if (!el) return;
   const now = new Date();
   el.innerHTML = Array.from({ length: 7 }, (_, i) => {
-    const d = generateForecast(new Date(now.getTime() + i * 86_400_000), lang, 1)[0];
+    const d = generateForecast(swissDayAtOffset(now, i), lang, 1)[0];
     const label = i === 0 ? L('Heute', 'Today') : `${d.dayLabel} ${d.dateLabel}`;
     return `<button type="button" class="filter-chip" data-offset="${i}" aria-pressed="${i === dayOffset}">${iconSvg('check', 18, 'icon seg__check')}${label}</button>`;
   }).join('');
@@ -133,7 +134,7 @@ function measure() {
 const QUIET_PEAK_MIN = 5;
 
 function renderProfiles() {
-  curve = generateDayCurve(new Date(Date.now() + dayOffset * 86_400_000), lang);
+  curve = generateDayCurve(swissDayAtOffset(new Date(), dayOffset), lang);
   const typical = Math.max(...curve.points.map((p) => Math.max(p.northWait, p.southWait)));
   const quiet = typical < QUIET_PEAK_MIN;
   // Off-season days: a plain statement instead of two empty charts.
@@ -148,7 +149,7 @@ function renderProfiles() {
     drawPanel('north');
     drawPanel('south');
   }
-  document.getElementById('dp-ctx')!.textContent = `${curve.fullDayLabel}, ${curve.dateLabel}${curve.context ? ` · ${curve.context}` : ''}`;
+  document.getElementById('dp-ctx')!.textContent = `${curve.fullDayLabel}, ${curve.dateLabel}${curve.context ? ` · ${curve.context}` : ''} · ${confidenceLabel(curve.confidence, lang)}`;
   setReadout(null);
 }
 
@@ -187,7 +188,7 @@ function renderCalendar() {
     const cells = forecast.map((d, i) => {
       const lv = LEVELS[Math.max(...d.hours.map((h) => LEVELS.indexOf(h[levelKey])))];
       const peak = Math.max(...d.hours.map((h) => h[idxKey]));
-      const title = `${d.fullDayLabel} ${d.dateLabel}: ${LEVEL_TEXT[lv]} · ${L('Spitze', 'peak')} ${peak.toFixed(1)} km${d.context ? ` · ${d.context}` : ''}`;
+      const title = `${d.fullDayLabel} ${d.dateLabel}: ${LEVEL_TEXT[lv]} · ${L('Spitze', 'peak')} ${peak.toFixed(1)} km${d.context ? ` · ${d.context}` : ''} · ${confidenceLabel(d.confidence, lang)}`;
       return `<div class="cal-day" data-level="${lv}"${d.isoDate === today ? ' data-today=""' : ''}${d.context ? ' data-holiday=""' : ''} title="${title}" aria-label="${title}" role="img">${i + 1}<i></i></div>`;
     }).join('');
     return `<div class="cal-month"><h3>${name}</h3><div class="cal-grid">${dowHead.map((d) => `<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}${'<span></span>'.repeat(offset)}${cells}</div></div>`;
@@ -218,7 +219,11 @@ window.addEventListener('resize', () => {
 });
 
 // The measured model is refitted on fresh data after load: redraw with it.
-window.addEventListener(OBSERVED_UPDATED_EVENT, () => { renderProfiles(); renderCalendar(); });
+window.addEventListener(OBSERVED_UPDATED_EVENT, () => {
+  renderForecastWeek(lang);
+  renderProfiles();
+  renderCalendar();
+});
 
 renderDayChips();
 bindHover();

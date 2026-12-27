@@ -13,6 +13,7 @@ declare(strict_types=1);
  *     STALE_AFTER_SEC is zeroed (ASTRA leaves such messages active overnight).
  *  2. Incident closures (anything but planned "Baustelle" roadworks) are
  *     excluded; their queues are real but random.
+ *  3. Correct isolated queue spikes using nearby readings on both sides.
  *
  * Each reading is assigned to the NEAREST full hour (hour h covers
  * h-0:30 .. h+0:29), matching how forecast.ts samples its hourly profiles.
@@ -21,54 +22,75 @@ final class ObservedDays
 {
     private const STALE_AFTER_SEC = 120 * 60;
     private const STALE_MAX_KM    = 1.0;
+    private const MAX_GAP_SEC     = 30 * 60;
+    private const NEIGHBOUR_SEC   = 10 * 60;
     private const MIN_READINGS_PER_HOUR = 5;
     private const MIN_HOURS_PER_DAY     = 18;
 
-    /**
-     * @param array<int, array<string, mixed>> $rows Rows with fetched_at (UTC), tunnel_status,
-     *                                               closure_reason, north_queue_km, south_queue_km.
-     * @return array{meta: array<string, mixed>, days: array<int, array<string, mixed>>}
-     */
-    public static function build(array $rows): array
+    /** Keep only the raw neighbours. A correction must never influence the next reading. */
+    private static function windows(iterable $rows): Generator
     {
         $utc = new DateTimeZone('UTC');
-        $readings = [];
+        $prev = $current = null;
         foreach ($rows as $r) {
-            $readings[] = [
+            $next = [
                 't'      => (new DateTimeImmutable((string) $r['fetched_at'], $utc))->getTimestamp(),
                 'status' => $r['tunnel_status'] ?? null,
                 'reason' => (string) ($r['closure_reason'] ?? ''),
                 'N'      => (float) ($r['north_queue_km'] ?? 0),
                 'S'      => (float) ($r['south_queue_km'] ?? 0),
             ];
-        }
-        usort($readings, static fn (array $a, array $b): int => $a['t'] <=> $b['t']);
-
-        // Stale-report cleaning. Run detection must see the unzeroed values.
-        $staleZeroed = 0;
-        foreach (['N', 'S'] as $dir) {
-            $orig = array_column($readings, $dir);
-            $runStart = 0;
-            foreach ($readings as $i => &$r) {
-                if ($i > 0 && $orig[$i] !== $orig[$i - 1]) {
-                    $runStart = $i;
-                }
-                if ($r[$dir] > 0 && $r[$dir] <= self::STALE_MAX_KM
-                    && $r['t'] - $readings[$runStart]['t'] > self::STALE_AFTER_SEC) {
-                    $r[$dir] = 0.0;
-                    $staleZeroed++;
-                }
+            if ($current !== null) {
+                yield [$prev, $current, $next];
             }
-            unset($r);
+            $prev = $current;
+            $current = $next;
         }
+        if ($current !== null) {
+            yield [$prev, $current, null];
+        }
+    }
 
+    /**
+     * @param iterable<array<string, mixed>> $rows UTC snapshots. Streams must be oldest first.
+     * @return array{meta: array<string, mixed>, days: array<int, array<string, mixed>>}
+     */
+    public static function build(iterable $rows): array
+    {
+        if (is_array($rows)) {
+            usort($rows, static fn (array $a, array $b): int => $a['fetched_at'] <=> $b['fetched_at']);
+        }
         $zurich = new DateTimeZone('Europe/Zurich');
         $cursor = new DateTime('@0');
         $cursor->setTimezone($zurich);
 
         $acc = [];
-        $incidentExcluded = 0;
-        foreach ($readings as $r) {
+        $incidentExcluded = $staleZeroed = $spikes = $count = 0;
+        $first = $last = null;
+        $since = [];
+        foreach (self::windows($rows) as [$prev, $r, $next]) {
+            $count++;
+            $first ??= $r['t'];
+            $last = $r['t'];
+            foreach (['N', 'S'] as $dir) {
+                if (!$prev || $prev[$dir] !== $r[$dir] || $r['t'] - $prev['t'] > self::MAX_GAP_SEC) {
+                    $since[$dir] = $r['t'];
+                }
+                if ($r[$dir] <= 0) {
+                    continue;
+                }
+                if ($r[$dir] <= self::STALE_MAX_KM && $r['t'] - $since[$dir] > self::STALE_AFTER_SEC) {
+                    $r[$dir] = 0.0;
+                    $staleZeroed++;
+                } elseif ($prev && $next && $r['t'] - $prev['t'] <= self::NEIGHBOUR_SEC
+                    && $next['t'] - $r['t'] <= self::NEIGHBOUR_SEC) {
+                    $adjacent = max($prev[$dir], $next[$dir]);
+                    if ($adjacent === 0.0 || $r[$dir] - $adjacent >= 10) {
+                        $r[$dir] = $adjacent;
+                        $spikes++;
+                    }
+                }
+            }
             $isIncident = $r['status'] === 'closed' && $r['reason'] !== '' && stripos($r['reason'], 'baustelle') === false;
             if ($isIncident) {
                 $incidentExcluded++;
@@ -86,8 +108,14 @@ final class ObservedDays
         }
         ksort($acc);
 
+        // The latest bucket is still open. Do not train on a partial evening
+        // just because the day has reached MIN_HOURS_PER_DAY.
+        $openDay = $last !== null ? $cursor->setTimestamp($last + 1800)->format('Y-m-d') : null;
         $days = [];
         foreach ($acc as $day => $v) {
+            if ($day === $openDay) {
+                continue;
+            }
             $hourly = static function (string $dir) use ($v): array {
                 $out = [];
                 foreach ($v['n'] as $h => $cnt) {
@@ -102,15 +130,15 @@ final class ObservedDays
             $days[] = ['d' => (string) $day, 'n' => $n, 's' => $hourly('S')];
         }
 
-        $count = count($readings);
         return [
             'meta' => [
                 'generatedAt'              => gmdate('c'),
                 'source'                   => 'gotthard_snapshots (ASTRA DATEX II via opentransportdata.swiss), built live by api/observed.php',
-                'firstReading'             => $count ? gmdate('c', $readings[0]['t']) : null,
-                'lastReading'              => $count ? gmdate('c', $readings[$count - 1]['t']) : null,
+                'firstReading'             => $count ? gmdate('c', $first) : null,
+                'lastReading'              => $count ? gmdate('c', $last) : null,
                 'readings'                 => $count,
                 'staleReadingsZeroed'      => $staleZeroed,
+                'spikesCorrected'          => $spikes,
                 'incidentReadingsExcluded' => $incidentExcluded,
                 'note'                     => 'Mean queue km per Swiss-local hour (nearest-hour buckets). n = Nordportal Göschenen (southbound), s = Südportal Airolo (northbound). null = too few readings.',
             ],

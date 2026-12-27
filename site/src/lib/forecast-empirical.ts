@@ -1,14 +1,7 @@
 // Data-driven layer for the Gotthard forecast.
 //
-// Reads empirical-profiles.json — weekday×hour congestion profiles and measured
-// public-holiday multipliers derived from ~7 weeks of real TCS traffic reports
-// (see scripts/build-empirical-profiles.mjs) — and turns them into fully-scaled
-// 0–10 congestion profiles for a given day.
-//
-// forecast.ts prefers these whenever a weekday has enough observed days; otherwise
-// it falls back to the hand-tuned seasonal model (e.g. for months the data never
-// covered). The empirical window is spring 2026 (Mar–May); magnitudes for other
-// months are extrapolated via the seasonScale the caller supplies.
+// Empirical weekday shapes from sparse TCS congestion reports (2016–2026).
+// Used as a fallback until sufficient continuous ASTRA data is available.
 
 import raw from '../data/empirical-profiles.json';
 
@@ -35,17 +28,6 @@ export const empiricalMeta = {
 /** True when weekday `dow` (0=Sun) has enough observed days to trust its profile. */
 export function hasEmpirical(dow: number): boolean {
   return (raw.sampleDays[dow] ?? 0) >= MIN_DAYS;
-}
-
-/**
- * Measured per-direction peak multiplier for a public-holiday travel period, or
- * null if that period wasn't observed in the data. Keys match `empiricalKey` on
- * the holiday periods in forecast.ts (e.g. 'easter', 'labourday').
- */
-export function measuredHolidayMult(key: string | null | undefined): { n: number; s: number } | null {
-  if (!key) return null;
-  const h = (raw.holiday as Record<string, { multN: number; multS: number }>)[key];
-  return h ? { n: h.multN, s: h.multS } : null;
 }
 
 /**

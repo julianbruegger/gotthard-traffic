@@ -13,5 +13,8 @@ deploy-staging/
 gotthard_snapshots*.csv
 gotthard_snapshots*.csv.gz
 
+# Local database exports, including compressed and numbered copies
+ataciden_gotthard*.sql*
+
 # Scraped TCS tweet history (third-party content): keep locally, pass the path to the build scripts
 tcs_gotthard_tweets.json

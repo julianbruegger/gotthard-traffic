@@ -50,8 +50,10 @@ export function forecastRange(from: string, to: string, lang: Lang): DayPeak[] {
     let first = -1;
     let last = -1;
     for (const p of curve.points) {
-      if (p.northWait > north.typ) Object.assign(north, { typ: p.northWait, high: p.northWaitHigh, minute: p.minuteOfDay });
-      if (p.southWait > south.typ) Object.assign(south, { typ: p.southWait, high: p.southWaitHigh, minute: p.minuteOfDay });
+      north.high = Math.max(north.high, p.northWaitHigh);
+      south.high = Math.max(south.high, p.southWaitHigh);
+      if (p.northWait > north.typ) Object.assign(north, { typ: p.northWait, minute: p.minuteOfDay });
+      if (p.southWait > south.typ) Object.assign(south, { typ: p.southWait, minute: p.minuteOfDay });
       if (p.minuteOfDay < 1440 && Math.max(p.northWait, p.southWait) >= BUSY_MIN) {
         const h = Math.floor(p.minuteOfDay / 60);
         if (first < 0) first = h;
@@ -83,23 +85,7 @@ export function busySpan(days: DayPeak[]): [number, number] | null {
   return [Math.min(...spans.map((s) => s[0])), Math.max(...spans.map((s) => s[1]))];
 }
 
-/** Easter Sunday as "YYYY-MM-DD" (Anonymous Gregorian algorithm, same as forecast.ts). */
-export function easterSundayIso(year: number): string {
-  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
-  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4), k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-/** ISO date shifted by whole days. */
-export function shiftIso(iso: string, days: number): string {
-  return new Date(Date.parse(iso + 'T12:00:00Z') + days * 86_400_000).toISOString().slice(0, 10);
-}
+export { easterSundayIso, shiftIso } from './calendar-date';
 
 export const hhmm =(minute: number) =>
   `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;

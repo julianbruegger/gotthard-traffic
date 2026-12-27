@@ -2,7 +2,7 @@
 // /weihnachten-neujahr · /en/christmas-new-year
 // All figures come from the forecast model at build time (and from the SSR
 // forecast-range marker per request); nothing here is a hand-typed statistic.
-// Next season: bump SEASON (dates + label) once the holidays are over.
+import { swissIsoDate } from '../lib/swiss-time';
 import GuideLayout from './GuideLayout.astro';
 import ForecastRange from './ForecastRange.astro';
 import Icon from './Icon.astro';
@@ -19,7 +19,9 @@ const { lang } = Astro.props;
 const L = (de: string, en: string) => (lang === 'de' ? de : en);
 const unit = t(lang, 'portal.minutes');
 
-const SEASON = { from: '2026-12-19', to: '2027-01-04', label: '2026/27' };
+const today = swissIsoDate(new Date());
+const year = +today.slice(0, 4) - Number(today.slice(5) <= '01-04');
+const SEASON = { from: year + '-12-19', to: (year + 1) + '-01-04', label: year + '/' + String(year + 1).slice(-2) };
 const days = forecastRange(SEASON.from, SEASON.to, lang);
 
 const dayName = (d: DayPeak) => `${d.fullDayLabel}, ${d.dateLabel}`;
@@ -90,8 +92,8 @@ const faq = [
   {
     q: L('Wie zuverlässig ist die Weihnachtsprognose?', 'How reliable is the Christmas forecast?'),
     a: L(
-      `Es ist eine Modellrechnung aus Wochentag, Saison und Ferienkalender, kalibriert mit unseren eigenen Messungen seit ${measuredSince}. Für Weihnachten selbst haben wir noch keine Messwerte. Unfälle, Pannen und Schneefall können die Lage stark verändern, deshalb vor der Fahrt die Live-Werte prüfen.`,
-      `It is a model based on weekday, season and holiday calendar, calibrated with our own measurements since ${measuredSince}. We have no measurements of Christmas itself yet. Accidents, breakdowns and snowfall can change the picture quickly, so check the live values before you set off.`,
+      `Es ist eine Modellrechnung aus Wochentag, Saison und Ferienkalender, kalibriert mit unseren eigenen Messungen seit ${measuredSince}. Für die Festtage gibt es nur wenige Vergleichsjahre. Unfälle, Pannen und Schneefall können die Lage stark verändern, deshalb vor der Fahrt die Live-Werte prüfen.`,
+      `It is a model based on weekday, season and holiday calendar, calibrated with our own measurements since ${measuredSince}. Few comparable holiday seasons are available. Accidents, breakdowns and snowfall can change the picture quickly, so check the live values before you set off.`,
     ),
   },
 ];
@@ -164,9 +166,9 @@ const faq = [
   <section class="section prose" aria-labelledby="xmas-history-title">
     <h2 class="section__title" id="xmas-history-title">{L('Was zeigen frühere Jahre?', 'What do past years show?')}</h2>
     {lang === 'de' ? (
-      <p>Ehrlich gesagt: noch wenig. Unsere eigenen ASTRA-Messungen am Tunnel laufen seit {measuredSince}, die Festtage {SEASON.label} sind also die ersten, die wir selbst messen. Die ausgewerteten TCS-Staumeldungen {tcsFrom}–{tcsTo} enthalten keine eigene Weihnachtsauswertung. Diese Prognose stützt sich deshalb auf unser gemessenes Wochenprofil und den Ferienkalender. Nach den Festtagen fliessen die Messungen in die <a href={routePath('statistics', lang)}>Statistik</a> und in die nächste Prognose ein.</p>
+      <p>Unsere ASTRA-Messungen beginnen im {measuredSince}. Ältere TCS-Meldungen von {tcsFrom}–{tcsTo} und Pressearchive geben Hinweise zur Abreise nach Weihnachten und zur Rückreise Anfang Januar. Wegen Lücken in den Daten empfehlen wir vor der Abfahrt einen Blick auf die <a href={routePath('home', lang)}>Live-Werte</a>.</p>
     ) : (
-      <p>Honestly: not much yet. Our own ASTRA measurements at the tunnel have been running since {measuredSince}, so the {SEASON.label} holidays are the first we measure ourselves. The TCS traffic reports {tcsFrom}–{tcsTo} that we analysed contain no separate Christmas effect. This forecast therefore rests on our measured weekly profile and the holiday calendar. After the holidays the measurements feed into the <a href={routePath('statistics', lang)}>statistics</a> and the next forecast.</p>
+      <p>Our own ASTRA record starts in {measuredSince}. Older TCS reports from {tcsFrom}–{tcsTo} and news archives help identify departures after Christmas and returns in early January. Reporting is patchy. Check the <a href={routePath('home', lang)}>live queues</a> before leaving.</p>
     )}
     <p class="callout"><Icon name="snow" />{L('Im Winter ist die Gotthard-Passstrasse geschlossen; als Ausweichroute bleibt vor allem der San Bernardino (A13).', 'In winter the Gotthard Pass road is closed; the main alternative is the San Bernardino (A13).')}</p>
   </section>

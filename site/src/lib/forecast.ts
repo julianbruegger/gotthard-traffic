@@ -1,5 +1,5 @@
 // Forecast model for Gotthard Tunnel traffic.
-// Predicts typical congestion based on weekday, season, and CH/DE/AT/IT holiday calendar.
+// Predicts congestion by direction, season, regional holidays and recent history.
 //
 // northIdx = expected queue at Nordportal Göschenen  (southbound, CH/DE → Italy)
 // southIdx = expected queue at Südportal Airolo      (northbound, Italy → CH/DE)
@@ -7,7 +7,6 @@
 
 import {
   empiricalDayProfiles,
-  measuredHolidayMult,
   seasonBaseline,
 } from './forecast-empirical';
 import {
@@ -17,6 +16,15 @@ import {
   type ObservedDay,
   type ObservedModel,
 } from './observed-model';
+
+import { shiftIso } from './calendar-date';
+import templates from '../data/holiday-profiles.json';
+import { applyHolidayProfiles, type Curves } from './holiday-model';
+import { travelDay, travelLevel, SEASON, type Confidence, type Policy } from './travel-calendar';
+
+// Rebuild with PUBLIC_FORECAST_POLICY=previous for the pre-calendar fallback.
+export const POLICY: Policy = import.meta.env?.PUBLIC_FORECAST_POLICY === 'previous' ? 'previous' : 'school';
+export const MODEL_VERSION = POLICY === 'previous' ? 'observed-v1' : 'holiday-v2';
 
 export type TrafficLevel = 'low' | 'moderate' | 'high' | 'extreme';
 
@@ -34,6 +42,8 @@ export interface ForecastDay {
   fullDayLabel: string;  // "Samstag" / "Saturday"
   dateLabel: string;     // "12.07." / "12 Jul"
   context: string | null;
+  schoolHoliday: boolean;
+  confidence: Confidence;
   isPeak: boolean;
   hours: ForecastHour[]; // 24 entries, index = local hour 0–23
 }
@@ -45,6 +55,8 @@ function swissOffset(utc: Date): number {
   const y = utc.getUTCFullYear();
   const dstStart = lastSundayOf(y, 2); // March (0-indexed)
   const dstEnd   = lastSundayOf(y, 9); // October
+  dstStart.setUTCHours(1);
+  dstEnd.setUTCHours(1);
   return utc >= dstStart && utc < dstEnd ? 2 : 1;
 }
 
@@ -90,110 +102,6 @@ function profilesFor(dow: number): { n: HProfile; s: HProfile } {
   }
 }
 
-// ─── Season multiplier (0.2 winter … 1.0 peak summer) ────────────────────────
-//                    Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
-const SEASON = [0.25, 0.25, 0.45, 0.65, 0.60, 0.75, 1.00, 1.00, 0.75, 0.60, 0.35, 0.25] as const;
-
-// ─── Holiday boosts ───────────────────────────────────────────────────────────
-
-interface HolidayPeriod {
-  name: { de: string; en: string };
-  matches: (m: number, d: number, dow: number) => boolean;
-  boost: number;  // additive, so final = clamp(SEASON[m] + boost, 0, 1)
-  // Key into the measured holiday multipliers in empirical-profiles.json. When set
-  // and the data covered this period, the real per-direction multiplier is used
-  // instead of the hand-tuned `boost`.
-  empiricalKey?: string;
-}
-
-// Compute Easter Sunday for a given year (Anonymous Gregorian algorithm)
-function easterSunday(year: number): Date {
-  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
-  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4), k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(Date.UTC(year, month - 1, day));
-}
-
-function buildHolidayPeriods(year: number): HolidayPeriod[] {
-  const easter = easterSunday(year);
-  const eDateMs = easter.getTime();
-
-  // Helper: is date within ±days of a reference date?
-  const near = (refMs: number, before: number, after: number) =>
-    (utcMs: number) => utcMs >= refMs - before * 86400_000 && utcMs < refMs + after * 86400_000;
-
-  // Ascension = Easter + 39, Pentecost = Easter + 49
-  const ascension = eDateMs + 39 * 86400_000;
-  const pentecost = eDateMs + 49 * 86400_000;
-
-  // Last Sunday of June (approximation for start of CH summer holidays)
-  const juneLastSun = lastSundayOf(year, 5).getTime();
-
-  return [
-    {
-      name: { de: 'Osterferien', en: 'Easter holidays' },
-      matches: (m, d, _dow) => {
-        const ms = Date.UTC(year, m - 1, d);
-        return near(eDateMs, 5, 12)(ms);
-      },
-      boost: 0.3,
-      empiricalKey: 'easter',
-    },
-    {
-      name: { de: 'Tag der Arbeit (1. Mai)', en: 'Labour Day (1 May)' },
-      matches: (m, d, _dow) => m === 5 && d >= 1 && d <= 3,
-      boost: 0.25,
-      empiricalKey: 'labourday',
-    },
-    {
-      name: { de: 'Auffahrt / Pfingsten', en: 'Ascension / Pentecost' },
-      matches: (m, d, _dow) => {
-        const ms = Date.UTC(year, m - 1, d);
-        return near(ascension, 1, 4)(ms) || near(pentecost, 1, 4)(ms);
-      },
-      boost: 0.25,
-    },
-    {
-      name: { de: 'Schulferien CH / Sommer', en: 'CH/DE school summer holidays' },
-      matches: (m, _d, _dow) => m >= 7 && m <= 8,
-      boost: 0.5,
-    },
-    {
-      name: { de: 'Ferienstart (Pfingsten / Juni)', en: 'Early summer (pre-holidays)' },
-      matches: (m, d, _dow) => {
-        const ms = Date.UTC(year, m - 1, d);
-        return m === 6 && ms >= juneLastSun;
-      },
-      boost: 0.3,
-    },
-    {
-      name: { de: 'Nationalfeiertag CH (1. August)', en: 'Swiss National Day (1 Aug)' },
-      matches: (m, d, _dow) => m === 8 && d >= 1 && d <= 3,
-      boost: 0.5,
-    },
-    {
-      name: { de: 'Mariä Himmelfahrt (15. August)', en: 'Assumption Day (15 Aug)' },
-      matches: (m, d, _dow) => m === 8 && d >= 14 && d <= 17,
-      boost: 0.35,
-    },
-    {
-      name: { de: 'Herbstferien', en: 'Autumn school holidays' },
-      matches: (m, d, _dow) => m === 10 && d >= 3 && d <= 19,
-      boost: 0.2,
-    },
-    {
-      name: { de: 'Weihnachtsferien', en: 'Christmas holidays' },
-      matches: (m, d, _dow) => (m === 12 && d >= 22) || (m === 1 && d <= 6),
-      boost: 0.25,
-    },
-  ];
-}
-
 // ─── Index → level ────────────────────────────────────────────────────────────
 
 function toLevel(idx: number): TrafficLevel {
@@ -206,7 +114,7 @@ function toLevel(idx: number): TrafficLevel {
 // Convert a congestion index into an estimated waiting time in minutes.
 // The index tracks queue-km. TCS reports ~9 min delay per km (the default, used
 // for the tweet-based history); ASTRA, the source of the live readings and of
-// the measured forecast model, uses exactly 10 min per km. There is no upper cap
+// the measured forecast model, typically reports 10 min per km. There is no upper cap
 // here: on the worst days the Gotthard queue reaches 15–20 km (well over 2
 // hours), and clamping the estimate at 90 min made the forecast structurally
 // unable to represent those days (see MAX_INDEX in indexAt).
@@ -214,7 +122,7 @@ export function idxToWaitMinutes(idx: number, minPerKm = 9): number {
   return Math.round(Math.max(0, idx) * minPerKm);
 }
 
-/** ASTRA's delay per km of queue (Zeitverlust = 10 min × Länge). */
+/** Estimated minutes per km for ASTRA queue lengths. Individual reports vary. */
 export const ASTRA_MIN_PER_KM = 10;
 
 // ─── Day/date labels ──────────────────────────────────────────────────────────
@@ -235,6 +143,8 @@ interface DayModel {
   fullDayLabel: string;
   dateLabel: string;
   context: string | null;
+  schoolHoliday: boolean;
+  confidence: Confidence;
   mult: number;
   nProf: HProfile;
   sProf: HProfile;
@@ -243,42 +153,24 @@ interface DayModel {
   minPerKm: number;    // delay per km of the source the profiles are in
 }
 
-/**
- * Calendar prior for one Swiss-local date, per direction: the season weight
- * times the holiday effect (measured from the TCS history where available,
- * else the hand-tuned additive boost). The measured model below learns how far
- * reality deviates from this; months without measurements use it as-is.
- */
-function calendarLevel(
-  month: number,
-  dom: number,
-  dow: number,
-  holidays: HolidayPeriod[],
-): { n: number; s: number; holiday: HolidayPeriod | undefined } {
-  const holiday = holidays.find((h) => h.matches(month, dom, dow));
-  const season = SEASON[month - 1];
-  const additive = Math.min(1.3, season + (holiday?.boost ?? 0));
-  const measured = measuredHolidayMult(holiday?.empiricalKey);
-  return {
-    n: measured ? season * measured.n : additive,
-    s: measured ? season * measured.s : additive,
-    holiday,
-  };
+// Fixed comparison policy from the last release. The former moving holiday
+// periods used a single multiplier even for the return leg and Saturday 1 May.
+export function previousLevel(iso: string) {
+  const { easter, may, christmas } = travelDay(iso);
+  const m = +iso.slice(5, 7), d = +iso.slice(8);
+  const season = SEASON[m - 1];
+  if (easter >= -5 && easter < 12) return { n: season * 1.88, s: season * 1.84 };
+  if (may >= 0 && may <= 2) return { n: season, s: season * 1.77 };
+  const boost = (easter >= 38 && easter <= 42) || (easter >= 48 && easter <= 52) ? .25
+    : m === 7 || m === 8 ? .5
+    : m === 6 && d >= lastSundayOf(+iso.slice(0, 4), 5).getUTCDate() ? .3
+    : m === 10 && d >= 3 && d <= 19 ? .2 : christmas ? .25 : 0;
+  const level = Math.min(1.3, season + boost);
+  return { n: level, s: level };
 }
 
-const holidayCache = new Map<number, HolidayPeriod[]>();
-function holidaysOf(year: number): HolidayPeriod[] {
-  let h = holidayCache.get(year);
-  if (!h) holidayCache.set(year, (h = buildHolidayPeriods(year)));
-  return h;
-}
-
-/** Calendar prior for an ISO date ("2026-08-14"), used to fit the measured model. */
-export function calendarLevelOf(isoDate: string): { n: number; s: number } {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const { n, s } = calendarLevel(m, d, dow, holidaysOf(y));
-  return { n, s };
+export function calendarLevelOf(iso: string, policy: Policy = POLICY) {
+  return policy === 'previous' ? previousLevel(iso) : travelLevel(travelDay(iso), policy === 'school');
 }
 
 /**
@@ -314,9 +206,9 @@ function swissMidnightUTC(from: Date): Date {
 
 function computeDayModel(
   dayUTC: Date,
-  holidays: HolidayPeriod[],
   lang: 'de' | 'en',
   observedModel: ObservedModel | null = OBSERVED_MODEL,
+  policy: Policy,
 ): DayModel {
   const daySwiss = toSwiss(dayUTC);
   const year  = daySwiss.getUTCFullYear();
@@ -331,61 +223,35 @@ function computeDayModel(
     dateLabel: lang === 'de' ? `${pad2(dom)}.${pad2(month)}.` : `${dom} ${MONTHS_EN_SHORT[month - 1]}`,
   };
 
-  // 1st choice: the model learned from our own ASTRA readings. Its profiles are
-  // already in km at the right level for this date, so `mult` collapses to 1.
-  const level = calendarLevel(month, dom, dow, holidays);
-  const measuredDay = observedModel ? observedDayProfiles(observedModel, isoDate, level) : null;
-  if (measuredDay) {
-    return {
-      ...labels,
-      context: level.holiday ? level.holiday.name[lang] : null,
-      mult: 1,
-      nProf: measuredDay.n,
-      sProf: measuredDay.s,
-      nProfHigh: measuredDay.nHigh,
-      sProfHigh: measuredDay.sHigh,
-      minPerKm: ASTRA_MIN_PER_KM,
-    };
-  }
-
-  const matchedHoliday = level.holiday;
-  const seasonMult = SEASON[month - 1];
-  const boost = matchedHoliday?.boost ?? 0;
-
-  // Prefer real observed profiles for this weekday when the history covered it.
-  // The empirical base magnitudes sit at the observed spring `seasonBaseline`, so
-  // scale to the target month, and apply the holiday effect per direction —
-  // measured from the data where available, else derived from the model boost.
-  const seasonScale = seasonMult / seasonBaseline;
-  const additiveMult = seasonMult > 0
-    ? Math.min(1.3, seasonMult + boost) / seasonMult
-    : 1;
-  const measured = measuredHolidayMult(matchedHoliday?.empiricalKey);
-  const holMultN = measured ? measured.n : additiveMult;
-  const holMultS = measured ? measured.s : additiveMult;
-  const empirical = empiricalDayProfiles(dow, seasonScale, holMultN, holMultS);
-
-  // Empirical profiles are already fully scaled, so `mult` collapses to 1.
-  const mult = empirical ? 1 : Math.min(1.3, seasonMult + boost);
-  const { n: nProf, s: sProf } = empirical ?? profilesFor(dow);
-  // Upper edge of the forecast range ("busy day"): measured per-weekday ratios
-  // where we have data, else a flat multiplier over the fallback profiles.
-  const nProfHigh = empirical ? empirical.nHigh : nProf.map((v) => v * DEFAULT_HIGH_RATIO);
-  const sProfHigh = empirical ? empirical.sHigh : sProf.map((v) => v * DEFAULT_HIGH_RATIO);
-
+  const info = travelDay(isoDate);
+  const level = calendarLevelOf(isoDate, policy);
+  const measured = observedModel && observedDayProfiles(observedModel, isoDate, level, policy !== 'previous');
+  // Fallback for insufficient history. The shape and the target level
+  // are separate so a holiday cannot be applied to the same curve twice.
+  const fallback = (): Curves => {
+    const empirical = empiricalDayProfiles(dow, 1 / seasonBaseline, level.n, level.s);
+    if (empirical) return empirical;
+    const profile = profilesFor(dow);
+    const n = profile.n.map(v => v * level.n), s = profile.s.map(v => v * level.s);
+    return { n, s, nHigh: n.map(v => v * DEFAULT_HIGH_RATIO), sHigh: s.map(v => v * DEFAULT_HIGH_RATIO) };
+  };
+  const base = measured ?? fallback();
+  const curves = policy === 'previous' ? base : applyHolidayProfiles(info, base, templates);
+  const lead = observedModel ? (Date.parse(isoDate) - Date.parse(observedModel.dateEnd)) / 86_400_000 : Infinity;
+  // Evidence tiers, not calibrated probabilities. Long extrapolations,
+  // unseen months and sparse public holidays are always flagged.
+  const confidence: Confidence = !measured || !observedModel || lead > 14 || lead <= 0
+    || observedModel.monthDays[month - 1] < 7 || info.cover < .55 || info.isMay || info.isEaster || info.christmas
+    ? 'low' : lead <= 3 && observedModel.dowDays[dow] >= 8 && !info.context(lang) ? 'high' : 'moderate';
   return {
-    ...labels,
-    context: matchedHoliday ? matchedHoliday.name[lang] : null,
-    mult,
-    nProf,
-    sProf,
-    nProfHigh,
-    sProfHigh,
-    minPerKm: 9,
+    ...labels, context: info.context(lang), schoolHoliday: info.schoolHoliday, confidence,
+    mult: 1,
+    nProf: curves.n, sProf: curves.s, nProfHigh: curves.nHigh, sProfHigh: curves.sHigh,
+    minPerKm: measured ? ASTRA_MIN_PER_KM : 9,
   };
 }
 
-// Safety ceiling on the congestion index. Matches the ~30 km clamp applied to the
+// Safety ceiling on the congestion index. Matches the 30 km limit applied to the
 // raw TCS reports (MAX_KM in build-empirical-profiles.mjs), i.e. ~270 min — high
 // enough never to clip a realistic prediction, unlike the old cap of 10 (90 min)
 // that flattened every busy day. Guards only against a runaway extrapolation.
@@ -394,9 +260,11 @@ const MAX_INDEX = 30;
 // Congestion index at a fractional minute-of-day, linearly interpolating between
 // the hourly profile samples. This is what gives us 10-minute resolution.
 function indexAt(prof: HProfile, mult: number, minuteOfDay: number): number {
-  const hf = minuteOfDay / 60;             // 0–24
-  const h0 = Math.floor(hf) % 24;
-  const h1 = (h0 + 1) % 24;
+  // Hold the last hourly sample until the day ends. Circling back to
+  // this morning would erase the overnight Maundy Thursday queue.
+  const hf = Math.min(23, minuteOfDay / 60);
+  const h0 = Math.floor(hf);
+  const h1 = Math.min(h0 + 1, 23);
   const frac = hf - Math.floor(hf);
   const raw = prof[h0] + (prof[h1] - prof[h0]) * frac;
   return Math.min(MAX_INDEX, raw * mult);
@@ -410,10 +278,6 @@ export function generateForecast(
   days = 4,
   observedModel: ObservedModel | null = OBSERVED_MODEL,
 ): ForecastDay[] {
-  const allHolidays = [
-    ...buildHolidayPeriods(from.getUTCFullYear()),
-    ...buildHolidayPeriods(from.getUTCFullYear() + 1), // in case we cross a year boundary
-  ];
 
   const dayStartUTC = swissMidnightUTC(from);
   const result: ForecastDay[] = [];
@@ -421,7 +285,7 @@ export function generateForecast(
   for (let dayOff = 0; dayOff < days; dayOff++) {
     // Step via mid-day so a 23 h / 25 h DST day can never repeat or skip a date.
     const dayUTC = swissMidnightUTC(new Date(dayStartUTC.getTime() + dayOff * 86_400_000 + 12 * 3_600_000));
-    const model = computeDayModel(dayUTC, allHolidays, lang, observedModel);
+    const model = computeDayModel(dayUTC, lang, observedModel, POLICY);
 
     const hours: ForecastHour[] = [];
     for (let h = 0; h < 24; h++) {
@@ -437,8 +301,8 @@ export function generateForecast(
     }
 
     const isPeak = hours.some(h => h.northIdx >= 3.5 || h.southIdx >= 3.5);
-    const { isoDate, dayLabel, fullDayLabel, dateLabel, context } = model;
-    result.push({ isoDate, dayLabel, fullDayLabel, dateLabel, context, isPeak, hours });
+    const { isoDate, dayLabel, fullDayLabel, dateLabel, context, schoolHoliday, confidence } = model;
+    result.push({ isoDate, dayLabel, fullDayLabel, dateLabel, context, schoolHoliday, confidence, isPeak, hours });
   }
 
   return result;
@@ -461,6 +325,8 @@ export interface DayCurve {
   fullDayLabel: string;
   dateLabel: string;
   context: string | null;
+  schoolHoliday: boolean;
+  confidence: Confidence;
   points: ForecastPoint[];
 }
 
@@ -473,13 +339,10 @@ export function generateDayCurve(
   lang: 'de' | 'en' = 'de',
   stepMin = 10,
   observedModel: ObservedModel | null = OBSERVED_MODEL,
+  policy: Policy = POLICY,
 ): DayCurve {
-  const allHolidays = [
-    ...buildHolidayPeriods(from.getUTCFullYear()),
-    ...buildHolidayPeriods(from.getUTCFullYear() + 1),
-  ];
   const dayUTC = swissMidnightUTC(from);
-  const model = computeDayModel(dayUTC, allHolidays, lang, observedModel);
+  const model = computeDayModel(dayUTC, lang, observedModel, policy);
 
   const points: ForecastPoint[] = [];
   for (let m = 0; m <= 1440; m += stepMin) {
@@ -503,6 +366,8 @@ export function generateDayCurve(
     fullDayLabel: model.fullDayLabel,
     dateLabel: model.dateLabel,
     context: model.context,
+    schoolHoliday: model.schoolHoliday,
+    confidence: model.confidence,
     points,
   };
 }
@@ -520,4 +385,15 @@ export function swissDayInfo(instant: Date): SwissDayInfo {
     isoDate: `${s.getUTCFullYear()}-${pad2(s.getUTCMonth() + 1)}-${pad2(s.getUTCDate())}`,
     minuteOfDay: s.getUTCHours() * 60 + s.getUTCMinutes(),
   };
+}
+
+/** Move between Swiss dates without crossing into a different day on DST weekends. */
+export function swissDayAtOffset(instant: Date, offset: number): Date {
+  return new Date(shiftIso(swissDayInfo(instant).isoDate, offset) + 'T12:00:00Z');
+}
+
+export function confidenceLabel(level: Confidence, lang: 'de' | 'en'): string {
+  const de = { low: 'Geringe Sicherheit', moderate: 'Mittlere Sicherheit', high: 'Hohe Sicherheit' };
+  const en = { low: 'Low confidence', moderate: 'Moderate confidence', high: 'High confidence' };
+  return (lang === 'de' ? de : en)[level];
 }

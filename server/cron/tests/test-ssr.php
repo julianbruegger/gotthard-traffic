@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 $root = dirname(__DIR__, 3);
+require __DIR__ . '/run-php.php';
 $tmp  = sys_get_temp_dir() . '/ssr-test-' . bin2hex(random_bytes(4));
 mkdir($tmp . '/lib', 0777, true);
 copy($root . '/server/index.php', $tmp . '/index.php');
@@ -147,7 +148,7 @@ function run_index(string $dir, string $lang, string $uri): string
     $code = '$_GET = ' . ($lang === '' ? '[]' : "['lang' => '{$lang}']") . ';'
         . '$_SERVER["HTTP_HOST"] = "evil.example"; $_SERVER["REQUEST_URI"] = ' . var_export($uri, true) . ';'
         . 'chdir(' . var_export($dir, true) . '); require ' . var_export($dir . '/index.php', true) . ';';
-    return (string) shell_exec('php -d extension=mbstring -d display_errors=0 -r ' . escapeshellarg($code) . ' 2>&1');
+    return runPhp($code);
 }
 
 $outDe = run_index($tmp, '', '/index.php/foo');
