@@ -13,7 +13,7 @@ const { lang, pass, compact = false } = Astro.props;
 const Wrapper = compact ? 'details' : 'article';
 const Heading = compact ? 'summary' : 'div';
 const label = passStatusLabel(pass.status, lang);
-const months = lang === 'de' ? ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'] : ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const months = (lang === 'it' ? 'GFMAMGLASOND' : 'JFMAMJJASOND').split('');
 // Typical opening season of the pass road: June to October.
 const openMonths = new Set([5, 6, 7, 8, 9]);
 ---

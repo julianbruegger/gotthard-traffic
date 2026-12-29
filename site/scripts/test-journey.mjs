@@ -3,6 +3,9 @@ import { build } from 'esbuild';
 
 const { outputFiles } = await build({
   stdin: { contents: `
+    export { parsePlan, planPath, DRIVE_MINUTES } from './src/lib/share-plan';
+    export { LANGS, translations } from './src/lib/i18n';
+    export { ROUTES, lookupPath } from './src/lib/routes';
     export { planArrivals } from './src/lib/planner';
     export { suggestDiversions } from './src/lib/diversion';
     export { generateDayCurve } from './src/lib/forecast';
@@ -10,7 +13,7 @@ const { outputFiles } = await build({
   `, resolveDir: process.cwd() },
   platform: 'node', format: 'esm', bundle: true, write: false,
 });
-const { planArrivals, suggestDiversions, generateDayCurve, fmtTime } =
+const { planArrivals, suggestDiversions, generateDayCurve, fmtTime, parsePlan, planPath, DRIVE_MINUTES, LANGS, translations, ROUTES, lookupPath } =
   await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const now = new Date('2026-08-09T12:00:00Z');
@@ -63,3 +66,29 @@ assert.ok(!blocked.rows[1].arrival.closed);
 assert.ok(blocked.quiet.arrival >= new Date(closure.to));
 assert.equal(planArrivals(now, 60, 'north', 'en', [{ ...closure, to: null }]).quiet, null);
 console.log('ok   direction, comparison, missing data, closures and Swiss arrival times');
+
+// Shared settings are untrusted URL input. Use the same allowed values as the form.
+for (const lang of LANGS) {
+  assert.deepEqual(Object.keys(translations[lang]).sort(), Object.keys(translations.de).sort());
+  for (const key in translations.de) {
+    const tokens = text => (text.match(/\{[a-z]+\}/gi) ?? []).sort();
+    assert.deepEqual(tokens(translations[lang][key]), tokens(translations.de[key]), lang + ' ' + key);
+  }
+  for (const [key, paths] of Object.entries(ROUTES)) {
+    assert.deepEqual(lookupPath(paths[lang]), { key, lang });
+  }
+  for (const portal of ['north', 'south']) {
+    for (const minutes of DRIVE_MINUTES) {
+      const url = new URL(planPath(lang, { portal, minutes }), 'https://gotthard.jubr.app');
+      assert.equal(url.pathname, ROUTES.home[lang]);
+      assert.equal(url.hash, '#arrival-planner');
+      assert.deepEqual(parsePlan(url.search), { portal, minutes });
+    }
+  }
+}
+for (const query of ['', '?drive=0', '?portal=south', '?portal=east&drive=60', '?portal=north&drive=-1',
+  '?portal=south&drive=300', '?portal=north&drive=', '?portal=south&drive=1e2', '?portal=north&drive=60&drive=30',
+  '?portal=south&portal=north&drive=15']) {
+  assert.equal(parsePlan(query), null, query);
+}
+console.log('ok   share links, translated routes and placeholders in every language');

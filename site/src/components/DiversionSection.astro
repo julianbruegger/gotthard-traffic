@@ -22,11 +22,13 @@ const home = lookupPath(Astro.url.pathname)?.key === 'home';
       <p id="diversion-lead" class="section__sub"></p>
       <ol class="route-list" id="diversion-list"></ol>
     </div>
-    <p class="section__note">{de
+    <p class="section__note">{lang === 'it' ? 'Tempo aggiuntivo rispetto alla galleria libera. Le deviazioni dipendono dal percorso e non includono il traffico in tempo reale.'
+      : lang === 'nl' ? 'Extra tijd tegenover een vrije tunnel. De omweg hangt af van je route en houdt geen rekening met actuele files.'
+      : de
       ? 'Die Balken zeigen die Zusatzzeit gegenüber freier Tunnelfahrt. Umwege sind Schätzungen je nach Start und Ziel, ohne Live-Verkehr.'
       : 'Bars show extra time compared with a clear tunnel. Detour estimates depend on your route and exclude live traffic.'}</p>
     {home && <a class="trip-tool__link" href={routePath('alternatives', lang)}>
-      {de ? 'Alle Ausweichrouten' : 'All alternative routes'} <Icon name="chevron_right" size={18} />
+      {t(lang, 'plan.all')} <Icon name="chevron_right" size={18} />
     </a>}
   </div>
 </details>

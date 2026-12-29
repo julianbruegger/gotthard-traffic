@@ -3,8 +3,7 @@
 # The site is built with Astro `build.format: 'file'`, so pages are emitted as
 # `forecasts.html`, `en.html`, `en/forecasts.html`, … while links, canonicals
 # and the sitemap use clean, extensionless URLs (`/forecasts`, `/en/forecasts`).
-# The one exception is the English home: its canonical URL is `/en/` (with
-# slash; src/lib/routes.ts), served from en.html.
+# Language home pages use a slash, e.g. /en/ served from en.html.
 #
 # SSR: EVERY page is answered by index.php (index.php?page=<path>), which reads
 # the built .html as a template and fills its live markers (current status,
@@ -39,38 +38,38 @@ DirectorySlash Off
   RewriteRule ^index\.(?:html|php)$ / [R=301,L]
 
   # Legacy language switch on a home page: /?lang=en, /?lan=en, /en?lang=en,
-  # /en/?lang=en -> /en/; any other value (de, unknown) -> /. The query is dropped.
-  RewriteCond %{THE_REQUEST} ^\S+\s/(?:en/?)?\?\S*\s
-  RewriteCond %{QUERY_STRING} (?:^|&)lang?=en(?:&|$) [NC]
-  RewriteRule ^(?:en/?)?$ /en/? [R=301,L]
-  RewriteCond %{THE_REQUEST} ^\S+\s/(?:en/?)?\?\S*\s
+  # Also applies to nl and it. Other values go to the root.
+  RewriteCond %{THE_REQUEST} ^\S+\s/(?:(?:en|it|nl)/?)?\?\S*\s
+  RewriteCond %{QUERY_STRING} (?:^|&)lang?=(en|it|nl)(?:&|$) [NC]
+  RewriteRule ^(?:(?:en|it|nl)/?)?$ /%1/? [R=301,L]
+  RewriteCond %{THE_REQUEST} ^\S+\s/(?:(?:en|it|nl)/?)?\?\S*\s
   RewriteCond %{QUERY_STRING} (?:^|&)lang?= [NC]
-  RewriteRule ^(?:en/?)?$ /? [R=301,L]
+  RewriteRule ^(?:(?:en|it|nl)/?)?$ /? [R=301,L]
 
-  # English home: /en -> /en/ (query kept).
-  RewriteCond %{THE_REQUEST} ^\S+\s/en(?:\?\S*)?\s
-  RewriteRule ^en$ /en/ [R=301,L]
+  # Language home pages keep their trailing slash and their query.
+  RewriteCond %{THE_REQUEST} ^\S+\s/(?:en|it|nl)(?:\?\S*)?\s
+  RewriteRule ^(en|it|nl)$ /$1/ [R=301,L]
 
   # Trailing slash on every other page: /forecasts/ -> /forecasts,
-  # /en/forecasts/ -> /en/forecasts (trailingSlash: 'never'). /en/ is excluded.
+  # Keep language home pages out of this rule.
   RewriteCond %{THE_REQUEST} ^\S+\s/[^?\s]+/(?:\?\S*)?\s
-  RewriteCond $1 !^en$
+  RewriteCond $1 !^(en|it|nl)$
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f
   RewriteRule ^([a-z0-9-]+(?:/[a-z0-9-]+)?)/$ /$1 [R=301,L]
 
   # Direct .html requests: /forecasts.html -> /forecasts, /en.html -> /en/.
-  RewriteCond %{THE_REQUEST} ^\S+\s/en\.html(?:\?\S*)?\s
-  RewriteRule ^ /en/ [R=301,L]
+  RewriteCond %{THE_REQUEST} ^\S+\s/(en|it|nl)\.html(?:\?\S*)?\s
+  RewriteRule ^ /%1/ [R=301,L]
   RewriteCond %{THE_REQUEST} ^\S+\s/([a-z0-9-]+(?:/[a-z0-9-]+)?)\.html(?:\?\S*)?\s
   RewriteRule ^ /%1 [R=301,L]
 
   # ── Pages -> index.php (SSR) ───────────────────────────────────────────────
   # "/" (German home, index.html template).
   RewriteRule ^$ index.php [L]
-  # "/en/" (English home, en.html template).
-  RewriteRule ^en/$ index.php?page=en [L,QSA]
+  # Localized home pages use the corresponding <lang>.html template.
+  RewriteRule ^(en|it|nl)/$ index.php?page=$1 [L,QSA]
   # Any extensionless path of one or two segments whose .html exists:
-  # /forecasts, /en/forecasts, future /it, /it/..., landing pages.
+  # /forecasts, /en/forecasts, /it/previsioni, etc.
   # Checked before the real-directory passthrough below because /en is both
   # en.html and the directory en/.
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f

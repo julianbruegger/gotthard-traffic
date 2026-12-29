@@ -9,16 +9,17 @@ interface Props {
   lang: Lang;
 }
 const { lang } = Astro.props;
-const L = (de: string, en: string) => (lang === 'de' ? de : en);
-const loc = lang === 'de' ? 'de-CH' : 'en-CH';
+const L = (de: string, en: string, nl: string, it: string) => ({ de, en, nl, it })[lang];
+const loc = lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-CH' : lang;
 const num = (v: number, d = 1) => v.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
 const int = (v: number) => v.toLocaleString(loc);
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-const DOW_LONG = lang === 'de'
+const DOW_LONG = lang === 'nl' ? ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag']
+  : lang === 'it' ? ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'] : lang === 'de'
   ? ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag']
   : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const DOW = lang === 'de' ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DOW = lang === 'nl' ? ['zo','ma','di','wo','do','vr','za'] : lang === 'it' ? ['dom','lun','mar','mer','gio','ven','sab'] : lang === 'de' ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 const WH = profiles.weekdayHour as Record<'N' | 'S', number[][]>;
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
@@ -108,27 +109,26 @@ const sampleMax = Math.max(...sampleDays);
 
 <main id="main" class="container page">
   <div class="page-head">
-    <h1>{L('Gotthard-Stau in Zahlen', 'Gotthard queues in numbers')}</h1>
+    <h1>{L('Gotthard-Stau in Zahlen', 'Gotthard queues in numbers', 'Gotthardfiles in cijfers', 'Le code al San Gottardo in cifre')}</h1>
     <p>{L(
       `Ausgewertet aus den Staumeldungen des TCS von ${profiles.meta.dateStart.slice(0, 4)} bis ${profiles.meta.dateEnd.slice(0, 4)}.`,
-      `Analysed from TCS traffic reports, ${profiles.meta.dateStart.slice(0, 4)} to ${profiles.meta.dateEnd.slice(0, 4)}.`,
-    )}</p>
+      `Analysed from TCS traffic reports, ${profiles.meta.dateStart.slice(0, 4)} to ${profiles.meta.dateEnd.slice(0, 4)}.`, `TCS-verkeersmeldingen van ${profiles.meta.dateStart.slice(0, 4)} tot ${profiles.meta.dateEnd.slice(0, 4)}.`, `Segnalazioni TCS dal ${profiles.meta.dateStart.slice(0, 4)} al ${profiles.meta.dateEnd.slice(0, 4)}.`)}</p>
   </div>
 
   <div class="tiles">
-    <div class="tile"><span class="tile__label">{L('Meldungen ausgewertet', 'Reports analysed')}</span><span class="tile__value">{int(profiles.meta.usedReports)}</span><span class="tile__note">{L(`von ${int(profiles.meta.tweetCount)} TCS-Meldungen`, `of ${int(profiles.meta.tweetCount)} TCS reports`)}</span></div>
-    <div class="tile"><span class="tile__label">{L('Längster Osterstau', 'Longest Easter queue')}</span><span class="tile__value">{eRecord.v?.n} km</span><span class="tile__note">{eRecord.year}, {t(lang, 'dir.south')}</span></div>
-    <div class="tile"><span class="tile__label">{L('Schlimmster Wochentag', 'Worst weekday')}</span><span class="tile__value">{DOW_LONG[worst.d]}</span><span class="tile__note">{t(lang, 'dir.south')}, {L('Spitze um', 'peak at')} {String(worstHour).padStart(2, '0')}:00</span></div>
-    <div class="tile"><span class="tile__label">{L('Ruhigster Wochentag', 'Quietest weekday')}</span><span class="tile__value">{DOW_LONG[quietest.d]}</span><span class="tile__note">{L('beide Richtungen zusammen', 'both directions combined')}</span></div>
+    <div class="tile"><span class="tile__label">{L('Meldungen ausgewertet', 'Reports analysed', 'Onderzochte meldingen', 'Segnalazioni analizzate')}</span><span class="tile__value">{int(profiles.meta.usedReports)}</span><span class="tile__note">{L(`von ${int(profiles.meta.tweetCount)} TCS-Meldungen`, `of ${int(profiles.meta.tweetCount)} TCS reports`, `van ${int(profiles.meta.tweetCount)} TCS-meldingen`, `su ${int(profiles.meta.tweetCount)} segnalazioni TCS`)}</span></div>
+    <div class="tile"><span class="tile__label">{L('Längster Osterstau', 'Longest Easter queue', 'Langste paasfile', 'Coda pasquale più lunga')}</span><span class="tile__value">{eRecord.v?.n} km</span><span class="tile__note">{eRecord.year}, {t(lang, 'dir.south')}</span></div>
+    <div class="tile"><span class="tile__label">{L('Schlimmster Wochentag', 'Worst weekday', 'Drukste weekdag', 'Giorno più trafficato')}</span><span class="tile__value">{DOW_LONG[worst.d]}</span><span class="tile__note">{t(lang, 'dir.south')}, {L('Spitze um', 'peak at', 'piek om', 'picco alle')} {String(worstHour).padStart(2, '0')}:00</span></div>
+    <div class="tile"><span class="tile__label">{L('Ruhigster Wochentag', 'Quietest weekday', 'Rustigste weekdag', 'Giorno più tranquillo')}</span><span class="tile__value">{DOW_LONG[quietest.d]}</span><span class="tile__note">{L('beide Richtungen zusammen', 'both directions combined', 'beide richtingen samen', 'entrambe le direzioni')}</span></div>
   </div>
 
   <!-- Replay of real days -->
   <section class="section" aria-labelledby="rp-title">
     <div class="section__titles">
-      <h2 class="section__title" id="rp-title">{L('Die längsten Staus im Rückblick', 'The longest queues, replayed')}</h2>
-      <p class="section__sub">{L('Stau-Länge laut TCS-Meldungen, verglichen mit dem typischen gleichen Wochentag', 'Queue length from TCS reports, compared with a typical day of the same weekday')}</p>
+      <h2 class="section__title" id="rp-title">{L('Die längsten Staus im Rückblick', 'The longest queues, replayed', 'De langste files in beeld', 'Evoluzione delle code più lunghe')}</h2>
+      <p class="section__sub">{L('Stau-Länge laut TCS-Meldungen, verglichen mit dem typischen gleichen Wochentag', 'Queue length from TCS reports, compared with a typical day of the same weekday', 'Filelengte volgens TCS vergeleken met dezelfde weekdag onder normale omstandigheden', 'Coda secondo il TCS rispetto a un giorno tipico dello stesso giorno della settimana')}</p>
     </div>
-    <div class="filter-chips" role="group" aria-label={L('Tag wählen', 'Choose a day')} id="rp-chips">
+    <div class="filter-chips" role="group" aria-label={L('Tag wählen', 'Choose a day', 'Kies een dag', 'Scegli il giorno')} id="rp-chips">
       {replayDays.map((d) => (
         <button type="button" class="filter-chip" data-target={d.id} aria-pressed={d.id === defaultReplay.id ? 'true' : 'false'}>
           <Icon name="check" size={18} class="icon seg__check" />{d.label}
@@ -139,10 +139,10 @@ const sampleMax = Math.max(...sampleDays);
       <div class="replay-day" id={d.id} hidden={d.id !== defaultReplay.id}>
         <div class="legend">
           <span class="legend__item" style={`color: var(--c-${d.dir})`}><span class="swatch--line"></span><span style="color: var(--md-on-surface-variant)">{d.label}, {d.dirLabel}</span></span>
-          <span class="legend__item" style="color: var(--c-neutral-line)"><span class="swatch--dashed"></span><span style="color: var(--md-on-surface-variant)">{L(`Typischer ${DOW_LONG[d.dow]}`, `Typical ${DOW_LONG[d.dow]}`)} ({L('Spitze', 'peak')} {num(d.typMax)} km)</span></span>
+          <span class="legend__item" style="color: var(--c-neutral-line)"><span class="swatch--dashed"></span><span style="color: var(--md-on-surface-variant)">{L(`Typischer ${DOW_LONG[d.dow]}`, `Typical ${DOW_LONG[d.dow]}`, `Normale ${DOW_LONG[d.dow]}`, `${DOW_LONG[d.dow]} tipica`)} ({L('Spitze', 'peak', 'piek', 'picco')} {num(d.typMax)} km)</span></span>
         </div>
         <div class="chart-scroll"><div class="chart-wrap" style="min-width: 760px">
-          <svg viewBox={`0 0 ${RW} 320`} role="img" aria-label={`${d.dirLabel}, ${d.label}: ${L('Spitze', 'peak')} ${d.peak[1]} km ${L('um', 'at')} ${hm(d.peak[0])}; ${L('typisch', 'typical')} ${num(d.typMax)} km`}>
+          <svg viewBox={`0 0 ${RW} 320`} role="img" aria-label={`${d.dirLabel}, ${d.label}: ${L('Spitze', 'peak', 'piek', 'picco')} ${d.peak[1]} km ${L('um', 'at', 'om', 'alle')} ${hm(d.peak[0])}; ${L('typisch', 'typical', 'gebruikelijk', 'tipico')} ${num(d.typMax)} km`}>
             {[0, 5, 10, 15, 20, 25].map((v) => (
               <>
                 <line x1={RL} x2={RR} y1={rY(v)} y2={rY(v)} stroke={v === 0 ? 'var(--md-outline)' : 'var(--md-outline-variant)'} stroke-width="1" />
@@ -158,28 +158,27 @@ const sampleMax = Math.max(...sampleDays);
             <circle cx={d.px} cy={d.py} r="6" fill={`var(--c-${d.dir})`} stroke="var(--md-sc-lowest)" stroke-width="2" />
           </svg>
           <span class="panel__peak" style={`left: ${((d.px / RW) * 100).toFixed(2)}%; top: ${(((d.py - 34) / 320) * 100).toFixed(2)}%; transform: translateX(${d.anchor}); font-size: 13px`}>
-            {d.peak[1]} km {L('um', 'at')} {hm(d.peak[0])} · ≈ {num(d.waitH, d.waitH % 1 ? 1 : 0)} h {L('Wartezeit', 'wait')}
+            {d.peak[1]} km {L('um', 'at', 'om', 'alle')} {hm(d.peak[0])} · ≈ {num(d.waitH, d.waitH % 1 ? 1 : 0)} h {L('Wartezeit', 'wait', 'wachten', 'attesa')}
           </span>
         </div></div>
       </div>
     ))}
     <p class="section__note">{L(
       'Meldungen kommen nur, wenn sich ein Stau ändert; dazwischen gilt der letzte Wert (Treppenlinie). Einzelmeldungen anderer Abschnitte sind ausgeblendet.',
-      'Reports only arrive when a queue changes; in between the last value holds (step line). Isolated reports from other road sections are hidden.',
-    )}</p>
+      'Reports only arrive when a queue changes; in between the last value holds (step line). Isolated reports from other road sections are hidden.', 'TCS meldt wijzigingen. Tot de volgende melding blijft de vorige waarde staan. Losse meldingen van andere trajecten worden weggelaten.', 'I valori restano invariati fino a una nuova segnalazione. Sono escluse le segnalazioni isolate di altri tratti.')}</p>
   </section>
 
   <div class="grid-auto" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr))">
     <!-- Butterfly -->
     <section class="section" aria-labelledby="bf-title">
       <div class="section__titles">
-        <h2 class="section__title" id="bf-title">{L('Hinreise und Rückreise', 'Outbound and return')}</h2>
-        <p class="section__sub">{L('Stau-Volumen pro Wochentag (km × Stunden, Durchschnitt)', 'Queue volume per weekday (km × hours, average)')}</p>
+        <h2 class="section__title" id="bf-title">{L('Hinreise und Rückreise', 'Outbound and return', 'Heen en terug', 'Andata e ritorno')}</h2>
+        <p class="section__sub">{L('Stau-Volumen pro Wochentag (km × Stunden, Durchschnitt)', 'Queue volume per weekday (km × hours, average)', 'Gemiddelde filezwaarte per weekdag (km × uur)', 'Volume medio delle code per giorno (km × ore)')}</p>
       </div>
-      <div class="butterfly" role="table" aria-label={L('Stau-Volumen pro Wochentag', 'Queue volume per weekday')}>
+      <div class="butterfly" role="table" aria-label={L('Stau-Volumen pro Wochentag', 'Queue volume per weekday', 'Filezwaarte per weekdag', 'Volume delle code per giorno')}>
         <div class="butterfly__row butterfly__row--head" role="row">
           <span class="butterfly__l" role="columnheader"><span class="dir-ink--north"><Icon name="arrow_down" size={18} /></span>{t(lang, 'dir.south')}</span>
-          <span role="columnheader"><span class="visually-hidden">{L('Tag', 'Day')}</span></span>
+          <span role="columnheader"><span class="visually-hidden">{L('Tag', 'Day', 'Dag', 'Giorno')}</span></span>
           <span class="butterfly__r" role="columnheader"><span class="dir-ink--south"><Icon name="arrow_up" size={18} /></span>{t(lang, 'dir.north')}</span>
         </div>
         {load.map((l) => (
@@ -192,22 +191,21 @@ const sampleMax = Math.max(...sampleDays);
       </div>
       <p class="callout"><Icon name="info" />{L(
         `${DOW_LONG[worst.d]} hat ${num(worst.n / calmSouth.n, 1)}-mal so viel Stau Richtung Süden wie ${DOW_LONG[calmSouth.d]}, der ruhigste Tag in diese Richtung. Der Sonntag gehört der Rückreise.`,
-        `${DOW_LONG[worst.d]} has ${num(worst.n / calmSouth.n, 1)}× as much southbound congestion as ${DOW_LONG[calmSouth.d]}, the quietest day in that direction. Sunday belongs to the return trip.`,
-      )}</p>
+        `${DOW_LONG[worst.d]} has ${num(worst.n / calmSouth.n, 1)}× as much southbound congestion as ${DOW_LONG[calmSouth.d]}, the quietest day in that direction. Sunday belongs to the return trip.`, `Op ${DOW_LONG[worst.d]} is de filezwaarte naar het zuiden ${num(worst.n / calmSouth.n, 1)}× zo groot als op ${DOW_LONG[calmSouth.d]}. Zondag is de dag van de terugreis.`, `Di ${DOW_LONG[worst.d]} il traffico verso sud è ${num(worst.n / calmSouth.n, 1)} volte quello di ${DOW_LONG[calmSouth.d]}. La domenica prevalgono i rientri.`)}</p>
     </section>
 
     <!-- Easter by year -->
     <section class="section" aria-labelledby="ea-title">
       <div class="section__titles">
-        <h2 class="section__title" id="ea-title">{L('Osterstau Jahr für Jahr', 'Easter queues, year by year')}</h2>
-        <p class="section__sub">{L('Längster gemeldeter Stau während der Osterferien', 'Longest reported queue during the Easter holidays')}</p>
+        <h2 class="section__title" id="ea-title">{L('Osterstau Jahr für Jahr', 'Easter queues, year by year', 'Paasfiles per jaar', 'Code pasquali per anno')}</h2>
+        <p class="section__sub">{L('Längster gemeldeter Stau während der Osterferien', 'Longest reported queue during the Easter holidays', 'Langste gemelde file tijdens Pasen', 'Coda più lunga segnalata nel periodo pasquale')}</p>
       </div>
       <div class="legend">
         <span class="legend__item"><span class="swatch" style="background: var(--c-north)"></span>{t(lang, 'dir.south')}</span>
         <span class="legend__item"><span class="swatch" style="background: var(--c-south)"></span>{t(lang, 'dir.north')}</span>
       </div>
       <div class="chart-wrap chart-scroll">
-        <svg viewBox="0 0 560 280" style="min-width: 440px" role="img" aria-label={L(`Längster Osterstau pro Jahr; Rekord ${eRecord.v?.n} km im Jahr ${eRecord.year}`, `Longest Easter queue per year; record ${eRecord.v?.n} km in ${eRecord.year}`)}>
+        <svg viewBox="0 0 560 280" style="min-width: 440px" role="img" aria-label={L(`Längster Osterstau pro Jahr; Rekord ${eRecord.v?.n} km im Jahr ${eRecord.year}`, `Longest Easter queue per year; record ${eRecord.v?.n} km in ${eRecord.year}`, `Langste paasfile per jaar. Record van ${eRecord.v?.n} km in ${eRecord.year}.`, `Coda pasquale più lunga per anno. Primato di ${eRecord.v?.n} km nel ${eRecord.year}.`)}>
           {[0, eMax / 2, eMax].map((v) => (
             <>
               <line x1={EL} x2={ER} y1={eY(v)} y2={eY(v)} stroke={v === 0 ? 'var(--md-outline)' : 'var(--md-outline-variant)'} stroke-width="1" />
@@ -220,7 +218,7 @@ const sampleMax = Math.max(...sampleDays);
               <>
                 {e.v && <path d={barPath(cx - bw - 1, bw, e.v.n)} fill="var(--c-north)"><title>{`${e.year} · ${t(lang, 'dir.south')}: ${e.v.n} km`}</title></path>}
                 {e.v && <path d={barPath(cx + 1, bw, e.v.s)} fill="var(--c-south)"><title>{`${e.year} · ${t(lang, 'dir.north')}: ${e.v.s} km`}</title></path>}
-                {!e.v && <text x={cx} y={EB - 8} text-anchor="middle" font-size="11" fill="var(--md-on-surface-variant)">{L('k. A.', 'n/a')}</text>}
+                {!e.v && <text x={cx} y={EB - 8} text-anchor="middle" font-size="11" fill="var(--md-on-surface-variant)">{L('k. A.', 'n/a', 'n.b.', 'n.d.')}</text>}
                 <text x={cx} y="270" text-anchor="middle" font-size="12" fill="var(--md-on-surface-variant)">{i === 0 || i === easter.length - 1 ? e.year : `'${String(e.year).slice(2)}`}</text>
               </>
             );
@@ -228,19 +226,19 @@ const sampleMax = Math.max(...sampleDays);
           <text x={EL + slot * eRecordIdx + slot / 2 - bw / 2 - 1} y={eY(eRecord.v?.n ?? 0) - 8} text-anchor="middle" font-size="13" font-weight="600" fill="var(--md-on-surface)">{eRecord.v?.n} km</text>
         </svg>
       </div>
-      <p class="section__note">{L('k. A. = keine Meldungen in diesem Jahr (2020: Reisebeschränkungen).', 'n/a = no reports that year (2020: travel restrictions).')}</p>
+      <p class="section__note">{L('k. A. = keine Meldungen in diesem Jahr (2020: Reisebeschränkungen).', 'n/a = no reports that year (2020: travel restrictions).', 'n.b. betekent geen meldingen in dat jaar (reisbeperkingen in 2020).', 'n.d. indica nessuna segnalazione in quell’anno (restrizioni nel 2020).')}</p>
     </section>
   </div>
 
   <!-- Data basis -->
   <section class="section" aria-labelledby="db-title">
     <div class="section__titles">
-      <h2 class="section__title" id="db-title">{L('Datengrundlage', 'Data basis')}</h2>
-      <p class="section__sub">{L('Wie viele Tage mit Meldungen hinter jedem Wochentag stehen. Weniger Tage = unsicherere Prognose.', 'How many days with reports stand behind each weekday. Fewer days = a less certain forecast.')}</p>
+      <h2 class="section__title" id="db-title">{L('Datengrundlage', 'Data basis', 'Brongegevens', 'Base dei dati')}</h2>
+      <p class="section__sub">{L('Wie viele Tage mit Meldungen hinter jedem Wochentag stehen. Weniger Tage = unsicherere Prognose.', 'How many days with reports stand behind each weekday. Fewer days = a less certain forecast.', 'Aantal dagen met meldingen per weekdag. Minder metingen maken de schatting onzekerder.', 'Giorni con segnalazioni per giorno della settimana. Meno dati rendono la stima più incerta.')}</p>
     </div>
     <div style="overflow-x: auto">
       <table class="data-table" style="min-width: 480px">
-        <thead><tr><th scope="col">{L('Wochentag', 'Weekday')}</th><th scope="col" class="num">{L('Tage', 'Days')}</th><th scope="col" style="width: 60%">{L('Abdeckung', 'Coverage')}</th></tr></thead>
+        <thead><tr><th scope="col">{L('Wochentag', 'Weekday', 'Weekdag', 'Giorno')}</th><th scope="col" class="num">{L('Tage', 'Days', 'Dagen', 'Giorni')}</th><th scope="col" style="width: 60%">{L('Abdeckung', 'Coverage', 'Dekking', 'Copertura')}</th></tr></thead>
         <tbody>
           {ORDER.map((d) => (
             <tr><td>{DOW_LONG[d]}</td><td class="num">{sampleDays[d]}</td><td><div class="coverage" aria-hidden="true"><i style={`width: ${((sampleDays[d] / sampleMax) * 100).toFixed(1)}%`}></i></div></td></tr>

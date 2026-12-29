@@ -1,4 +1,5 @@
 ---
+import { routePath } from '../lib/routes';
 import { t, type Lang } from '../lib/i18n';
 import Icon from './Icon.astro';
 import { WEEK_TABLE_DAYS, forecastDaySummaries, forecastWeekHtml } from '../lib/forecast-days';
@@ -7,7 +8,7 @@ interface Props {
   lang: Lang;
 }
 const { lang } = Astro.props;
-const prefix = lang === 'de' ? '' : '/en';
+const forecastUrl = routePath('forecasts', lang);
 // Text + table of the expected peaks for crawlers and no-JS readers. index.php
 // re-renders the marker for the current day on every request (date drift); the
 // build-day version here is only the fallback for static hosting.
@@ -30,6 +31,6 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(rows, lang, rows
   <div class="fc-ssr-wrap" id="forecast-week"><Fragment set:html={ssrForecast} /></div>
   <div class="section__head" style="align-items: center">
     <p class="section__note">{t(lang, 'forecast.disclaimer')}</p>
-    <a class="btn btn--text" href={`${prefix}/forecasts`}>{t(lang, 'week.more')}<Icon name="chevron_right" /></a>
+    <a class="btn btn--text" href={forecastUrl}>{t(lang, 'week.more')}<Icon name="chevron_right" /></a>
   </div>
 </section>

@@ -9,6 +9,8 @@ import { renderForecastWeek } from '../lib/forecast-days';
 import { OBSERVED_UPDATED_EVENT } from '../lib/observed-live';
 import { buildForecastChart, type ActualPoint, type Direction, type ForecastChartResult } from '../lib/forecast-chart';
 import { historicDatesForWeekday, historicDaySeries, historicMeta } from '../lib/historic-days';
+import { bindPlan } from './share-plan';
+import { routePath } from '../lib/routes';
 import { initJourney, renderJourney } from './journey';
 import type { GotthardData, HistoryPoint, ClosureWindow } from '../lib/types';
 import { dropIsolatedSpikes } from '../lib/history-clean';
@@ -350,7 +352,7 @@ function renderDayTabs(now: Date) {
   }
 
   nav.innerHTML = items
-    .map(it => `<button type="button" class="filter-chip fchart__day-tab" data-offset="${it.offset}" data-today="${it.isToday}" aria-pressed="false">${iconSvg('check', 18, 'icon seg__check')}${it.isToday ? (lang === 'de' ? 'Heute' : 'Today') : it.label}</button>`)
+    .map(it => `<button type="button" class="filter-chip fchart__day-tab" data-offset="${it.offset}" data-today="${it.isToday}" aria-pressed="false">${iconSvg('check', 18, 'icon seg__check')}${it.isToday ? (t(lang, 'forecast.today')) : it.label}</button>`)
     .join('');
   updateDayTabsActive();
 }
@@ -389,6 +391,7 @@ function redrawJourney() {
 function bindPortalToggle() {
   function selectPortal(side: Direction) {
     fchartDirection = side;
+    plan?.sync();
     updatePortalToggle();
     redrawJourney();
     renderForecastChart(lastHistory);
@@ -397,10 +400,15 @@ function bindPortalToggle() {
   try {
     if (localStorage.getItem('gt-portal') === 'south') fchartDirection = 'south';
   } catch { /* use the default southbound approach */ }
+  const initial = document.querySelector<HTMLElement>('[data-initial-portal]')?.dataset.initialPortal;
+  if (initial === 'north' || initial === 'south') fchartDirection = initial;
   for (const side of ['north', 'south'] as const) {
     document.getElementById(`fchart-portal-${side}`)?.addEventListener('click', () => selectPortal(side));
   }
+  const plan = bindPlan(lang, () => fchartDirection);
+  if (plan?.incoming) fchartDirection = plan.incoming.portal;
   initJourney(selectPortal, redrawJourney);
+  if (plan?.incoming) plan.sync();
   updatePortalToggle();
   redrawJourney();
 }
@@ -464,7 +472,7 @@ function renderForecastChart(history: HistoryPoint[]) {
     .map(b => `<rect x="${b.x1}" y="${chart.plot.top}" width="${Math.max(b.x2 - b.x1, 1)}" height="${chart.plot.bottom - chart.plot.top}" fill="var(--closed-bg)" />`)
     .join('');
 
-  const nowLabel = lang === 'de' ? 'jetzt' : 'now';
+  const nowLabel = t(lang, 'plan.now').toLowerCase();
   const nowMarker = chart.nowX === null ? '' :
     `<line x1="${chart.nowX}" y1="${chart.plot.top}" x2="${chart.nowX}" y2="${chart.plot.bottom}" stroke="var(--md-on-surface)" stroke-width="1" />
      <text x="${chart.nowX}" y="${chart.plot.top - 1}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--md-on-surface)">${nowLabel}</text>`;
@@ -528,6 +536,12 @@ function renderForecastChart(history: HistoryPoint[]) {
     const ctx = (curve.context ? ` · ${curve.context}` : '') + ' · ' + confidenceLabel(curve.confidence, lang);
     // Peak shown as a typical→busy range so a bad day doesn't look like a miss.
     const peakRange = peakHigh > peak + 1 ? `${peak}–${peakHigh}` : `${peak}`;
+    if (lang === 'nl' || lang === 'it') {
+      const hint = lang === 'nl' ? 'Verwachte piek' : 'Picco previsto';
+      subtitle.textContent = [curve.fullDayLabel + ' ' + curve.dateLabel + ctx, peak > 0
+        ? hint + ' ~' + peakRange + ' min · ' + minuteToHHMM(peakMin) : t(lang, 'forecast.noQueues')].join(' · ');
+      return;
+    }
     subtitle.textContent = peak > 0
       ? (lang === 'de'
           ? `${curve.fullDayLabel}, ${curve.dateLabel}${ctx} · Spitze ca. ${peakRange} Min (typisch–stark) gegen ${minuteToHHMM(peakMin)}`
@@ -555,7 +569,7 @@ function renderLeaveStrip() {
   document.querySelectorAll('#leave [data-level-dir]').forEach((el) => el.setAttribute('data-level-dir', fchartDirection));
   cells.innerHTML = day.hours
     .map((h) => {
-      const label = `${pad2(h.localHour)}:00 · ${LEVEL_LABEL[h[levelKey]][lang]}`;
+      const label = `${pad2(h.localHour)}:00 · ${LEVEL_LABEL[h[levelKey]]}`;
       return `<div class="leave__cell" data-level="${h[levelKey]}"${h.localHour === nowHour ? ' data-now=""' : ''} title="${label}" aria-label="${label}" role="img"></div>`;
     })
     .join('');
@@ -568,10 +582,10 @@ function renderLeaveStrip() {
     const first = quiet[i].localHour;
     while (i + 1 < quiet.length && quiet[i + 1].localHour === quiet[i].localHour + 1) i++;
     const end = quiet[i].localHour + 1;
-    const start = first === nowHour ? (lang === 'de' ? 'jetzt' : 'now') : `${pad2(first)}:00`;
+    const start = first === nowHour ? (t(lang, 'plan.now').toLowerCase()) : `${pad2(first)}:00`;
     windows.push(`${start}–${pad2(end)}:00`);
   }
-  win.textContent = windows.join(', ') || (lang === 'de' ? 'kaum ruhige Stunden' : 'hardly any quiet hours');
+  win.textContent = windows.join(', ') || (lang === 'it' ? 'poche ore tranquille' : lang === 'nl' ? 'nauwelijks rustige uren' : lang === 'de' ? 'kaum ruhige Stunden' : 'hardly any quiet hours');
 }
 
 // ─── Prediction chart hover ────────────────────────────────────────────────────
@@ -649,8 +663,8 @@ function bindForecastChartHover(svg: SVGSVGElement) {
 
     // Tooltip: predicted always, measured (today) and historic values (if any) below.
     const dirLabel = direction === 'north' ? t(lang, 'dir.south') : t(lang, 'dir.north');
-    const predWord = lang === 'de' ? 'Prognose' : 'Forecast';
-    const measWord = lang === 'de' ? 'Gemessen' : 'Measured';
+    const predWord = t(lang, 'nav.forecast');
+    const measWord = t(lang, 'fchart.actual');
     const unit = lang === 'de' ? 'Min' : 'min';
 
     let sub = meas !== null ? `<div class="fchart__tt-sub">${measWord}: ${Math.round(meas)} ${unit}</div>` : '';
@@ -663,7 +677,7 @@ function bindForecastChartHover(svg: SVGSVGElement) {
       ? `${Math.round(predicted)}–${Math.round(predictedHigh)}`
       : `${Math.round(predicted)}`;
     const closedNow = actual.some(a => a.closed && Math.abs(a.minuteOfDay - fp.minuteOfDay) <= 7);
-    if (closedNow) sub += `<div class="fchart__tt-sub">${lang === 'de' ? 'Tunnel gesperrt: keine Messung, Stau wächst weiter' : 'Tunnel closed: no reading, queue keeps growing'}</div>`;
+    if (closedNow) sub += `<div class="fchart__tt-sub">${lang === 'nl' || lang === 'it' ? t(lang, 'trend.closedLabel') : lang === 'de' ? 'Tunnel gesperrt: keine Messung, Stau wächst weiter' : 'Tunnel closed: no reading, queue keeps growing'}</div>`;
     tip.innerHTML =
       `<div class="fchart__tt-time">${minuteToHHMM(fp.minuteOfDay)}</div>` +
       `<div class="fchart__tt-row"><span class="fchart__tt-key"><span class="fchart__tt-dot" style="background:var(--series)"></span>${dirLabel}</span>` +
@@ -691,13 +705,10 @@ function bindForecastChartHover(svg: SVGSVGElement) {
 
 // ─── Forecast rendering ───────────────────────────────────────────────────────
 
-const LEVEL_LABEL: Record<TrafficLevel, Record<'de' | 'en', string>> = {
-  low:      { de: 'Frei',           en: 'Clear' },
-  moderate: { de: 'Mässig',         en: 'Moderate' },
-  high:     { de: 'Stau erwartet',  en: 'Congestion' },
-  extreme:  { de: 'Starker Stau',   en: 'Heavy jam' },
+const LEVEL_LABEL = {
+  low: t(lang, 'forecast.low'), moderate: t(lang, 'forecast.moderate'),
+  high: t(lang, 'forecast.high'), extreme: t(lang, 'forecast.extreme'),
 };
-
 // 7-day outlook: expected peak wait per direction, as grouped bars.
 const LEVEL_ORDER: TrafficLevel[] = ['low', 'moderate', 'high', 'extreme'];
 const LEVEL_ICON = { low: 'check_circle', moderate: 'error', high: 'warning', extreme: 'block' } as const;
@@ -708,7 +719,7 @@ function renderWeek() {
   const now = new Date();
   const days = generateForecast(now, lang, 7);
   const summaries = renderForecastWeek(lang, now);
-  const prefix = lang === 'de' ? '' : '/en';
+  const forecastUrl = routePath('forecasts', lang);
   const peaks = days.map((d, i) => ({
     n: summaries[i].north.peakMin,
     s: summaries[i].south.peakMin,
@@ -722,14 +733,14 @@ function renderWeek() {
   container.innerHTML = days
     .map((d, i) => {
       const p = peaks[i];
-      const name = i === 0 ? (lang === 'de' ? 'Heute' : 'Today') : d.dayLabel;
+      const name = i === 0 ? (t(lang, 'forecast.today')) : d.dayLabel;
       const unit = lang === 'de' ? 'Min' : 'min';
-      const aria = `${d.fullDayLabel} ${d.dateLabel}: ${t(lang, 'dir.south')} ${p.n} ${unit}, ${t(lang, 'dir.north')} ${p.s} ${unit} · ${LEVEL_LABEL[p.lv][lang]}`;
-      return `<a class="week__day" href="${prefix}/forecasts" aria-label="${escapeHtml(aria)}"${i === 0 ? ' data-today=""' : ''}>
+      const aria = `${d.fullDayLabel} ${d.dateLabel}: ${t(lang, 'dir.south')} ${p.n} ${unit}, ${t(lang, 'dir.north')} ${p.s} ${unit} · ${LEVEL_LABEL[p.lv]}`;
+      return `<a class="week__day" href="${forecastUrl}" aria-label="${escapeHtml(aria)}"${i === 0 ? ' data-today=""' : ''}>
         <span class="week__name">${name}</span>
         <span class="week__date">${d.dateLabel}</span>
         <div class="week__bars" aria-hidden="true">${bar('north', p.n)}${bar('south', p.s)}</div>
-        <span class="week__level">${iconSvg(LEVEL_ICON[p.lv], 16, `icon lvl-icon--${p.lv}`)}${LEVEL_LABEL[p.lv][lang]}</span>
+        <span class="week__level">${iconSvg(LEVEL_ICON[p.lv], 16, `icon lvl-icon--${p.lv}`)}${LEVEL_LABEL[p.lv]}</span>
         ${d.context ? `<span class="week__ctx">${escapeHtml(d.context)}</span>` : ''}
       </a>`;
     })

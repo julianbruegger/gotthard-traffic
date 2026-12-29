@@ -3,7 +3,6 @@ import Icon from './Icon.astro';
 import { t, type Lang } from '../lib/i18n';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const de = lang === 'de';
 ---
 <section class="trip-panel journey" id="journey" aria-label={t(lang, 'trip.direction')} hidden>
   <div class="journey__switch" role="group" aria-label={t(lang, 'trip.direction')}>
@@ -32,7 +31,7 @@ const de = lang === 'de';
     <div id="journey-hours"></div>
   </div>
   <a class="journey__shortcut" href="#diversion-section">
-    <Icon name="split" /><span id="journey-alt">{de ? 'Routen vergleichen' : 'Compare routes'}</span>
+    <Icon name="split" /><span id="journey-alt">{t(lang, 'plan.compare')}</span>
     <strong id="journey-delta"></strong><Icon name="chevron_right" size={18} />
   </a>
 </section>

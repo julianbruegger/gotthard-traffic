@@ -451,7 +451,7 @@ final class Ssr
             'url' => $canonicalUrl,
             'dateModified' => $data['updated'] ?? null,
             'isAccessibleForFree' => true,
-            'license' => $origin . ($lang === 'de' ? '/daten' : '/en/data'),
+            'license' => $origin . (['de' => '/daten', 'nl' => '/nl/bronnen', 'it' => '/it/fonti'][$lang] ?? '/en/data'),
             'creator' => [
                 '@type' => 'Organization',
                 'name' => 'Gotthard Traffic Live',

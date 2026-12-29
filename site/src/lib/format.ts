@@ -4,17 +4,17 @@ import { FLAT_THRESHOLD_KM, type TrendDirection } from './trend';
 import { fmtDateTime, fmtDayMonth, fmtIsoDayMonth, fmtTime, swissIsoDate } from './swiss-time';
 
 // DATEX "Ursache" / causeType values seen on Gotthard closures → friendly label.
-const CLOSURE_CAUSE: Record<string, { de: string; en: string }> = {
-  ausnahmetransport: { de: 'Sondertransport', en: 'Special transport' },
-  sondertransport: { de: 'Sondertransport', en: 'Special transport' },
-  bauarbeiten: { de: 'Bauarbeiten', en: 'Roadworks' },
-  baustelle: { de: 'Bauarbeiten', en: 'Roadworks' },
-  wartung: { de: 'Wartungsarbeiten', en: 'Maintenance' },
-  unterhalt: { de: 'Unterhaltsarbeiten', en: 'Maintenance' },
-  unterhaltsarbeiten: { de: 'Unterhaltsarbeiten', en: 'Maintenance' },
-  pannenfahrzeug: { de: 'Pannenfahrzeug', en: 'Broken-down vehicle' },
-  unfall: { de: 'Unfall', en: 'Accident' },
-  brand: { de: 'Brand', en: 'Fire' },
+const CLOSURE_CAUSE: Record<string, { de: string; en: string; nl: string; it: string }> = {
+  ausnahmetransport: { de: 'Sondertransport', en: 'Special transport', nl: 'Bijzonder transport', it: 'Trasporto eccezionale' },
+  sondertransport: { de: 'Sondertransport', en: 'Special transport', nl: 'Bijzonder transport', it: 'Trasporto eccezionale' },
+  bauarbeiten: { de: 'Bauarbeiten', en: 'Roadworks', nl: 'Wegwerkzaamheden', it: 'Lavori' },
+  baustelle: { de: 'Bauarbeiten', en: 'Roadworks', nl: 'Wegwerkzaamheden', it: 'Lavori' },
+  wartung: { de: 'Wartungsarbeiten', en: 'Maintenance', nl: 'Onderhoud', it: 'Manutenzione' },
+  unterhalt: { de: 'Unterhaltsarbeiten', en: 'Maintenance', nl: 'Onderhoud', it: 'Manutenzione' },
+  unterhaltsarbeiten: { de: 'Unterhaltsarbeiten', en: 'Maintenance', nl: 'Onderhoud', it: 'Manutenzione' },
+  pannenfahrzeug: { de: 'Pannenfahrzeug', en: 'Broken-down vehicle', nl: 'Voertuig met pech', it: 'Veicolo in panne' },
+  unfall: { de: 'Unfall', en: 'Accident', nl: 'Ongeval', it: 'Incidente' },
+  brand: { de: 'Brand', en: 'Fire', nl: 'Brand', it: 'Incendio' },
 };
 
 export function closureCauseLabel(cause: string | null | undefined, lang: Lang): string | null {
@@ -33,6 +33,8 @@ export function closureTitle(c: ClosureWindow, lang: Lang): string {
   const from = new Date(c.from);
   const now = new Date();
   const startsToday = !Number.isNaN(from.getTime()) && sameLocalDay(from, now) && from > now;
+  if (lang === 'it') return startsToday ? 'Chiusura della galleria oggi' : 'Chiusura programmata della galleria';
+  if (lang === 'nl') return startsToday ? 'Tunnelafsluiting vandaag' : 'Geplande tunnelafsluiting';
   if (lang === 'de') return startsToday ? 'Tunnelsperrung heute' : 'Geplante Tunnelsperrung';
   return startsToday ? 'Tunnel closure today' : 'Planned tunnel closure';
 }
@@ -62,7 +64,7 @@ export function closureDetail(c: ClosureWindow, lang: Lang): string {
 export function formatKm(km: number | null, lang: Lang): string {
   if (km === null || km === undefined) return '–';
   if (km <= 0) return t(lang, 'portal.noQueue');
-  return `${km.toLocaleString(lang === 'de' ? 'de-CH' : 'en-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+  return `${km.toLocaleString(lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-CH' : lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
 }
 
 export const TREND_ARROW: Record<TrendDirection, string> = { up: '↑', down: '↓', flat: '→' };
@@ -70,7 +72,7 @@ export const TREND_ARROW: Record<TrendDirection, string> = { up: '↑', down: '�
 /** Signed delta label for a queue-length trend badge, e.g. "+1.2 km", "−0.5 km", "±0.0 km". */
 export function formatTrendDelta(deltaKm: number, lang: Lang): string {
   const sign = deltaKm > FLAT_THRESHOLD_KM ? '+' : deltaKm < -FLAT_THRESHOLD_KM ? '−' : '±';
-  const loc = lang === 'de' ? 'de-CH' : 'en-CH';
+  const loc = lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-CH' : lang;
   const magnitude = Math.abs(deltaKm).toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return `${sign}${magnitude} km`;
 }
@@ -275,6 +277,19 @@ export function buildSummary(data: GotthardData, lang: Lang, now: Date = new Dat
   const noSouthQueue = !south.queueKm || south.queueKm <= 0;
 
   const stamp = parseDate(data.updated) ? formatUpdated(data.updated, lang) : null;
+  if (lang === 'it' || lang === 'nl') {
+    const parts = [t(lang, 'plan.tunnel'), stamp, statusLabel(tunnel.status, lang)];
+    if (tunnel.status !== 'closed' && tunnel.status !== 'unknown') {
+      for (const [place, portal] of [['Göschenen', north], ['Airolo', south]] as const) {
+        parts.push(place + ' ' + formatQueue(portal.queueKm, lang) + ' / ' + formatWait(portal, lang));
+      }
+    }
+    parts.push(t(lang, 'guide.pass.short') + ' · ' + passStatusLabel(data.pass.status, lang));
+    const next = nextClosure(tunnel.plannedClosures ?? [], now);
+    if (next) parts.push(t(lang, 'guide.closures.short') + ' · ' + fmtDateTime(next.from, lang)
+      + (next.to ? ' – ' + fmtDateTime(next.to, lang) : ''));
+    return parts.filter(Boolean).join(' · ');
+  }
   const head = de
     ? `Gotthard-Strassentunnel${stamp !== null ? `, ${stamp} Uhr` : ''}: `
     : `Gotthard road tunnel${stamp !== null ? `, ${stamp}` : ''}: `;

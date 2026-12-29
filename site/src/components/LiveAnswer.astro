@@ -41,7 +41,7 @@ const updatedHuman = formatUpdated(data.updated, lang);
       <time id="hero-updated" datetime={data.updated ?? ''}><!--SSR:updated-human-->{updatedHuman}<!--/SSR--></time>
     </span>
   </div>
-  <div aria-live="polite"><p class="hero__stale" id="hero-stale" hidden></p></div>
+  <div aria-live="polite"><p class="hero__stale" id="hero-stale" hidden><!--SSR:board-warning--><!--/SSR--></p></div>
   <p class="live-answer__summary" id="summary"><!--SSR:summary-->{summary}<!--/SSR--></p>
   <a class="btn" href={routePath('home', lang)}><Icon name="live" />{t(lang, 'guide.toLive')}</a>
 </section>

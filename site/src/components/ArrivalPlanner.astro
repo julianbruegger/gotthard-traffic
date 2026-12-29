@@ -4,7 +4,7 @@ import Icon from './Icon.astro';
 import DirectionSelect from './DirectionSelect.astro';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const de = lang === 'de';
+import { DRIVE_MINUTES } from '../lib/share-plan';
 ---
 <details class="trip-panel trip-tool" id="arrival-planner" hidden open>
   <summary>
@@ -15,18 +15,18 @@ const de = lang === 'de';
   <div class="trip-tool__body">
     <DirectionSelect lang={lang} />
     <div class="planner__drive">
-      <label for="drive-minutes" id="drive-label">{de ? 'Fahrzeit zum Tunnel' : 'Drive to the tunnel'}</label>
+      <label for="drive-minutes" id="drive-label">{t(lang, 'plan.drive')}</label>
       <select id="drive-minutes">
-        {[0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240].map(n =>
+        {DRIVE_MINUTES.map(n =>
           <option value={n} selected={n === 60}>{n} {t(lang, 'portal.minutes')}</option>
         )}
       </select>
     </div>
     <table class="planner">
       <thead><tr>
-        <th scope="col">{de ? 'Abfahrt' : 'Leave'}</th>
-        <th scope="col">{de ? 'Am Tunnel' : 'At tunnel'}</th>
-        <th scope="col">{de ? 'Warteprognose' : 'Forecast wait'}</th>
+        <th scope="col">{t(lang, 'plan.leave')}</th>
+        <th scope="col">{t(lang, 'plan.arrive')}</th>
+        <th scope="col">{t(lang, 'plan.wait')}</th>
       </tr></thead>
       <tbody id="planner-rows"></tbody>
     </table>
@@ -34,6 +34,15 @@ const de = lang === 'de';
     <div class="planner__outlook" id="planner-outlook" aria-live="polite">
       <Icon name="schedule" size={22} />
       <div><strong id="planner-quiet"></strong><p id="planner-leave"></p></div>
+    </div>
+    <div class="plan-share">
+      <div class="plan-share__actions">
+        <button type="button" id="plan-share" class="btn" hidden><Icon name="share" size={18} /><span>{t(lang, 'share.action')}</span></button>
+        <button type="button" id="plan-copy" class="btn btn--text"><Icon name="link" size={19} />{t(lang, 'share.copy')}</button>
+      </div>
+      <p class="section__note">{t(lang, 'share.note')}</p>
+      <span role="status" id="plan-message"></span>
+      <textarea id="plan-manual" rows="3" readonly hidden aria-label={t(lang, 'share.manual')}></textarea>
     </div>
     <a class="trip-tool__link" href="#fchart-section">{t(lang, 'fchart.title')} <Icon name="chevron_right" size={18} /></a>
   </div>

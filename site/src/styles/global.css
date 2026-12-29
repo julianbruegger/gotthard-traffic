@@ -227,16 +227,23 @@ button { font: inherit; color: inherit; }
 }
 .header__actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
-.lang-switch {
-  display: flex; height: 40px; border: 1px solid var(--md-outline); border-radius: 20px; overflow: hidden;
+.language-menu { position: relative; flex-shrink: 0; }
+.language-menu summary, .language-menu a {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 44px; padding: 0 14px; font-size: 14px; font-weight: 600;
+  color: var(--md-on-surface); cursor: pointer; text-decoration: none;
 }
-.lang-switch a {
-  display: grid; place-items: center; padding: 0 14px; min-width: 44px;
-  font-size: 14px; font-weight: 500; color: var(--md-on-surface); text-decoration: none;
+.language-menu summary { list-style: none; border: 1px solid var(--md-outline); border-radius: 24px; }
+.language-menu summary::-webkit-details-marker { display: none; }
+.language-menu summary svg { transform: rotate(90deg); }
+.language-menu[open] summary svg { transform: rotate(-90deg); }
+.language-menu nav {
+  position: absolute; z-index: 10; top: calc(100% + 6px); right: 0; min-width: 166px;
+  background: var(--md-surface); border: 1px solid var(--md-outline); border-radius: 16px;
+  overflow: hidden; box-shadow: 0 8px 24px rgb(15 38 63 / 14%);
 }
-.lang-switch a + a { border-left: 1px solid var(--md-outline); }
-.lang-switch a[aria-current='true'] {
-  background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600;
+.language-menu a[aria-current='true'], .language-menu a:hover {
+  color: var(--md-on-secondary-container); background: var(--md-secondary-container);
 }
 
 .icon-btn {
@@ -297,7 +304,7 @@ main { display: block; }
   .page-head { background-size: 58% auto; padding-right: 33%; }
 }
 @media (max-width: 720px) {
-  .page-head { background-size: min(100%, 360px) auto; padding: 20px 20px 108px; }
+  .page-head { background-size: min(100%, 360px) 99px; padding: 20px 20px 108px; }
 }
 .page-head p { font-size: 16px; color: var(--md-on-surface-variant); max-width: 760px; }
 
@@ -693,7 +700,6 @@ details.table-toggle > summary::-webkit-details-marker { display: none; }
   .site-header__brand span:last-child { overflow: hidden; text-overflow: ellipsis; }
   .site-header__bar { min-height: 56px; }
   .site-header__mark { width: 31px; height: 31px; border-radius: 9px; }
-  .lang-switch a { padding: 0 10px; min-width: 40px; }
   .header__actions { gap: 4px; }
   .seg__btn { padding: 0 12px; }
 }

@@ -51,7 +51,7 @@ const webPageLd = {
       url: canonical,
       name: title,
       description,
-      inLanguage: lang === 'de' ? 'de-CH' : 'en',
+      inLanguage: lang === 'de' ? 'de-CH' : lang,
       isPartOf: { '@type': 'WebSite', name: t(lang, 'site.title'), url: homeHref },
     },
     {
@@ -99,7 +99,7 @@ const webPageLd = {
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:locale" content={lang === 'de' ? 'de_CH' : 'en_US'} />
+    <meta property="og:locale" content={({ de: 'de_CH', en: 'en_US', nl: 'nl_NL', it: 'it_IT' })[lang]} />
     <meta property="og:image" content={`${siteUrl}/og-image.png`} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -151,12 +151,12 @@ const webPageLd = {
       '@type': 'WebSite',
       name: t(lang, 'site.title'),
       url: siteUrl + '/',
-      inLanguage: lang === 'de' ? 'de-CH' : 'en',
+      inLanguage: lang === 'de' ? 'de-CH' : lang,
       description: t(lang, 'meta.description'),
     })} />
   </head>
   <body>
-    <a class="skip-link" href="#main">{lang === 'de' ? 'Zum Inhalt springen' : 'Skip to content'}</a>
+    <a class="skip-link" href="#main">{t(lang, 'nav.skip')}</a>
     <slot />
     <!-- Theme toggle: flips data-theme and persists the choice. Lives here so it
          works on every page that uses the shared Header, without a bundled module. -->

@@ -1,0 +1,71 @@
+---
+import GuideLayout from './GuideLayout.astro';
+import PortalCard from './PortalCard.astro';
+import PlannedClosureBanner from './PlannedClosureBanner.astro';
+import ForecastChart from './ForecastChart.astro';
+import { t, type Lang } from '../lib/i18n';
+import { routePath } from '../lib/routes';
+import { loadHomeData } from '../lib/load-data';
+import { planPath } from '../lib/share-plan';
+import '../styles/journey.css';
+
+interface Props { lang: Lang; side: 'north' | 'south' }
+const { lang, side } = Astro.props;
+const north = side === 'north';
+const town = north ? 'Göschenen' : 'Airolo';
+const { data, history, northTrend, southTrend } = loadHomeData();
+const copy = {
+  de: {
+    title: north ? 'Gotthard Nordportal – Stau und Wartezeit in Göschenen' : 'Gotthard Südportal – Stau und Wartezeit in Airolo',
+    intro: north ? 'Von Luzern nach Lugano oder Mailand zählt die Schlange vor Göschenen. Schau in der Kurve auf die Uhrzeit, zu der du dort ankommst.' : 'Wer vom Tessin über die A2 nach Luzern oder Basel fährt, wartet vor Airolo. Vergleiche für die Rückfahrt den aktuellen Stau mit der Prognose zur Ankunft.',
+    which: 'Warum heisst es ' + (north ? 'Nordportal, wenn ich nach Süden fahre?' : 'Südportal, wenn ich nach Norden fahre?'),
+    answer: north ? 'Der Name beschreibt den Eingang auf der Urner Seite. Die Wartezeit in Airolo betrifft die Gegenrichtung.' : 'Das Südportal liegt im Tessin. Erst nach der Durchfahrt Richtung Norden erreichst du Göschenen.',
+    when: 'Wie vergleiche ich zwei Abfahrtszeiten?',
+    how: 'Im Planer die Fahrzeit bis ' + town + ' einstellen. Bei 90 Minuten Anfahrt und Abfahrt um 08.00 Uhr ist die Prognose für 09.30 Uhr relevant. Der Planer zeigt auch spätere Abfahrten.',
+  },
+  en: {
+    title: north ? 'Gotthard north portal – live wait at Göschenen' : 'Gotthard south portal – live wait at Airolo',
+    intro: north ? 'Heading from Lucerne to Lugano or Milan? Use the queue at Göschenen and check the curve for the time you expect to get there.' : 'Driving from Ticino towards Lucerne or Basel? Use the queue at Airolo and compare it with the forecast for your arrival.',
+    which: 'Which direction uses this entrance?',
+    answer: north ? 'The north entrance is in Uri. It serves southbound traffic towards Ticino and Italy.' : 'The south entrance is in Ticino. It serves northbound traffic towards Göschenen and Lucerne.',
+    when: 'How do I compare departure times?',
+    how: 'Set your drive time to ' + town + ' in the planner. With a 90-minute drive from 08:00, look at the 09:30 forecast. The planner also compares later departures.',
+  },
+  nl: {
+    title: north ? 'Gotthardtunnel naar Italië – file bij Göschenen' : 'Gotthardtunnel naar Luzern – file bij Airolo',
+    intro: north ? 'Rijd je via Luzern naar Italië? Bekijk de file bij Göschenen en vergelijk de wachttijd voor het uur waarop je daar aankomt.' : 'Op de terugweg vanuit Italië of Ticino naar Nederland is Airolo het juiste portaal. Vergelijk de file nu met de verwachting bij aankomst.',
+    which: 'Waarom heet dit het ' + (north ? 'noordportaal?' : 'zuidportaal?'),
+    answer: north ? 'Je rijdt de tunnel aan de noordkant in, bij Göschenen in Uri. De file bij Airolo is voor de andere rijrichting.' : 'Je rijdt de tunnel in aan de zuidkant, bij Airolo in Ticino. Aan de andere kant kom je uit bij Göschenen.',
+    when: 'Hoe kies ik een vertrektijd?',
+    how: 'Vul de reistijd tot ' + town + ' in. Vertrek je om 08.00 uur en is het 90 minuten rijden? Bekijk dan de wachttijd om 09.30 uur en vergelijk met een later vertrek.',
+  },
+  it: {
+    title: north ? 'San Gottardo verso il Ticino – coda a Göschenen' : 'San Gottardo verso Lucerna – coda ad Airolo',
+    intro: north ? 'Da Lucerna verso Lugano o Milano conta la coda a Göschenen. Confronta l’attesa attuale con la previsione per l’ora di arrivo.' : 'Per il rientro sulla A2 da Bellinzona verso Lucerna o Basilea controlla Airolo. Il grafico mostra come può cambiare l’attesa al tuo arrivo.',
+    which: 'Perché si chiama portale ' + (north ? 'nord?' : 'sud?'),
+    answer: north ? 'L’ingresso si trova a nord, nel Canton Uri. La coda ad Airolo riguarda chi viaggia nella direzione opposta.' : 'Entri dal Ticino, sul lato sud della galleria. Esci a Göschenen, nel Canton Uri.',
+    when: 'Come confronto due orari di partenza?',
+    how: 'Imposta il tempo di viaggio fino a ' + town + '. Se parti alle 08:00 e impieghi 90 minuti, guarda la stima delle 09:30. Puoi confrontarla con partenze successive.',
+  },
+}[lang];
+const faq = [{ q: copy.which, a: copy.answer }, { q: copy.when, a: copy.how }];
+const other = north ? 'south' : 'north';
+---
+<GuideLayout lang={lang} guide={side} title={copy.title} h1={copy.title} intro={copy.intro} description={copy.intro} live faq={faq}>
+  <div slot="top" class="portal-focus" data-initial-portal={side}>
+    <section class="board trip-panel" aria-label={town}>
+      <PortalCard lang={lang} side={side} portal={data.tunnel[side]} trend={north ? northTrend : southTrend} history={history} />
+      <PlannedClosureBanner lang={lang} closures={data.tunnel.plannedClosures ?? []} />
+    </section>
+    <nav class="guides__back" aria-label={t(lang, 'trip.direction')}>
+      <a class="btn" href={planPath(lang, { portal: side, minutes: 60 })}>{t(lang, 'portal.cta')}</a>
+      <a class="btn btn--text" href={routePath(other, lang)}>{t(lang, 'portal.other')} · {north ? 'Airolo' : 'Göschenen'}</a>
+    </nav>
+  </div>
+  <ForecastChart lang={lang} initial={side} />
+</GuideLayout>
+<style>
+  .portal-focus { display: grid; gap: 12px; }
+  .portal-focus .board { min-width: 0; }
+  .portal-focus .guides__back { margin: 0; flex-wrap: wrap; }
+</style>

@@ -1,3 +1,4 @@
+import type { Lang } from './i18n';
 // Forecast model for Gotthard Tunnel traffic.
 // Predicts congestion by direction, season, regional holidays and recent history.
 //
@@ -206,7 +207,7 @@ function swissMidnightUTC(from: Date): Date {
 
 function computeDayModel(
   dayUTC: Date,
-  lang: 'de' | 'en',
+  lang: Lang,
   observedModel: ObservedModel | null = OBSERVED_MODEL,
   policy: Policy,
 ): DayModel {
@@ -216,11 +217,13 @@ function computeDayModel(
   const dom   = daySwiss.getUTCDate();
   const dow   = daySwiss.getUTCDay(); // 0=Sun
   const isoDate = `${year}-${pad2(month)}-${pad2(dom)}`;
+  const localDays = lang === 'it' ? ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato']
+    : lang === 'nl' ? ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'] : null;
   const labels = {
     isoDate,
-    dayLabel: lang === 'de' ? SHORT_DE[dow] : SHORT_EN[dow],
-    fullDayLabel: lang === 'de' ? LONG_DE[dow] : LONG_EN[dow],
-    dateLabel: lang === 'de' ? `${pad2(dom)}.${pad2(month)}.` : `${dom} ${MONTHS_EN_SHORT[month - 1]}`,
+    dayLabel: localDays ? localDays[dow].slice(0, lang === 'it' ? 3 : 2) : lang === 'de' ? SHORT_DE[dow] : SHORT_EN[dow],
+    fullDayLabel: localDays ? localDays[dow] : lang === 'de' ? LONG_DE[dow] : LONG_EN[dow],
+    dateLabel: localDays ? pad2(dom) + '/' + pad2(month) : lang === 'de' ? `${pad2(dom)}.${pad2(month)}.` : `${dom} ${MONTHS_EN_SHORT[month - 1]}`,
   };
 
   const info = travelDay(isoDate);
@@ -274,7 +277,7 @@ function indexAt(prof: HProfile, mult: number, minuteOfDay: number): number {
 
 export function generateForecast(
   from: Date,
-  lang: 'de' | 'en' = 'de',
+  lang: Lang = 'de',
   days = 4,
   observedModel: ObservedModel | null = OBSERVED_MODEL,
 ): ForecastDay[] {
@@ -336,7 +339,7 @@ export interface DayCurve {
  */
 export function generateDayCurve(
   from: Date,
-  lang: 'de' | 'en' = 'de',
+  lang: Lang = 'de',
   stepMin = 10,
   observedModel: ObservedModel | null = OBSERVED_MODEL,
   policy: Policy = POLICY,
@@ -392,8 +395,10 @@ export function swissDayAtOffset(instant: Date, offset: number): Date {
   return new Date(shiftIso(swissDayInfo(instant).isoDate, offset) + 'T12:00:00Z');
 }
 
-export function confidenceLabel(level: Confidence, lang: 'de' | 'en'): string {
+export function confidenceLabel(level: Confidence, lang: Lang): string {
   const de = { low: 'Geringe Sicherheit', moderate: 'Mittlere Sicherheit', high: 'Hohe Sicherheit' };
   const en = { low: 'Low confidence', moderate: 'Moderate confidence', high: 'High confidence' };
-  return (lang === 'de' ? de : en)[level];
+  const it = { low: 'Affidabilità bassa', moderate: 'Affidabilità media', high: 'Affidabilità alta' };
+  const nl = { low: 'Lage zekerheid', moderate: 'Matige zekerheid', high: 'Hoge zekerheid' };
+  return { de, en, nl, it }[lang][level];
 }

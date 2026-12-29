@@ -49,7 +49,8 @@ file_put_contents($tmp . '/index.html', $home('de', 'TEMPLATE-DE'));
 file_put_contents($tmp . '/en.html', $home('en', 'TEMPLATE-EN'));
 file_put_contents($tmp . '/forecasts.html', $page('de', 'Gotthard Stau Prognose', 'https://gotthard.jubr.app/forecasts', 'PAGE-FORECASTS'));
 file_put_contents($tmp . '/en/forecasts.html', $page('en', 'Gotthard Traffic Forecast', 'https://gotthard.jubr.app/en/forecasts', 'PAGE-EN-FORECASTS'));
-file_put_contents($tmp . '/it.html', $page('it', 'Traffico Gottardo', 'https://gotthard.jubr.app/it', 'PAGE-IT'));
+file_put_contents($tmp . '/it.html', $home('it', 'TEMPLATE-IT'));
+file_put_contents($tmp . '/nl.html', $home('nl', 'TEMPLATE-NL'));
 file_put_contents($tmp . '/plain.html', $plain);
 
 // Forecast rows around the real "today" (index.php uses the current time).
@@ -119,7 +120,8 @@ function req(int $port, string $uri, string $ua = 'test-agent'): array
 [$sEn, , $bEn] = req($port, '/en/');
 [$sFc, $hFc, $bFc] = req($port, '/forecasts', 'Mozilla/5.0 (compatible; GPTBot/1.2)');
 [$sEnFc, , $bEnFc] = req($port, '/en/forecasts');
-[$sIt, , $bIt] = req($port, '/it');
+[$sIt, , $bIt] = req($port, '/it/');
+[$sNl, , $bNl] = req($port, '/nl/?portal=south&drive=90');
 [$sPlain, , $bPlain] = req($port, '/plain');
 $redir = static fn (string $uri): string => ($r = req($port, $uri))[0] === 301 ? ($r[1]['location'] ?? '?') : 'status ' . $r[0];
 $status = static fn (string $uri): int => req($port, $uri)[0];
@@ -146,8 +148,12 @@ $assertions = [
     'en/forecasts: own head, english table'     => $sEnFc === 200 && str_contains($bEnFc, '<title>Gotthard Traffic Forecast</title>')
                                                     && str_contains($bEnFc, 'href="https://gotthard.jubr.app/en/forecasts"')
                                                     && str_contains($bEnFc, 'Forecast today, ') && str_contains($bEnFc, '<html lang="en" data-lang="en">'),
-    'it: lang kept, english wording fallback'   => $sIt === 200 && str_contains($bIt, '<html lang="it" data-lang="it">')
-                                                    && str_contains($bIt, '<title>Traffico Gottardo</title>') && str_contains($bIt, 'Forecast today, '),
+    'it home with Italian forecast' => $sIt === 200 && str_contains($bIt, '<html lang="it" data-lang="it">')
+        && str_contains($bIt, 'Attesa massima prevista') && str_contains($bIt, 'Verso sud')
+        && str_contains($bIt, '<link rel="canonical" href="https://gotthard.jubr.app/it/">'),
+    'nl plan link with Dutch forecast and clean canonical' => $sNl === 200 && str_contains($bNl, 'TEMPLATE-NL')
+        && str_contains($bNl, 'Verwachte piek per dag') && str_contains($bNl, 'Richting noorden')
+        && str_contains($bNl, '<link rel="canonical" href="https://gotthard.jubr.app/nl/">'),
     'plain page served unchanged'               => $sPlain === 200 && $bPlain === $plain,
     'crawler log called with page path'         => str_contains((string) @file_get_contents($tmp . '/crawler.log'), 'Mozilla/5.0 (compatible; GPTBot/1.2)|/forecasts'),
 
@@ -171,6 +177,9 @@ $assertions = [
     '/en/?lang=de -> /'                         => $redir('/en/?lang=de') === '/',
     '/forecasts?lang=en -> /forecasts'          => $redir('/forecasts?lang=en') === '/forecasts',
     '/en -> /en/'                               => $redir('/en') === '/en/',
+    'nl without slash keeps plan query'         => $redir('/nl?portal=south&drive=90') === '/nl/?portal=south&drive=90',
+    'it without slash redirects'                => $redir('/it') === '/it/',
+    'language alias to Dutch'                   => $redir('/?lang=nl') === '/nl/',
     '/en?x=1 -> /en/?x=1'                       => $redir('/en?x=1') === '/en/?x=1',
     'trailing slash /forecasts/ -> no slash'    => $redir('/forecasts/') === '/forecasts',
     'trailing slash /en/forecasts/ -> no slash' => $redir('/en/forecasts/?a=1') === '/en/forecasts?a=1',

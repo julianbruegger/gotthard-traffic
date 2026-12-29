@@ -10,13 +10,13 @@ interface Props {
   lang: Lang;
 }
 const { lang } = Astro.props;
-const L = (de: string, en: string) => (lang === 'de' ? de : en);
-const num = (v: number, digits = 1) => v.toLocaleString(lang === 'de' ? 'de-CH' : 'en-CH', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const L = (de: string, en: string, nl: string, it: string) => ({ de, en, nl, it })[lang];
+const num = (v: number, digits = 1) => v.toLocaleString(lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-CH' : lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 // ── Typical week heatmaps: empirical weekday × hour profile (index ≈ km) ──
 // Profile rows are indexed 0 = Sunday; show Monday first.
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
-const DOW = lang === 'de' ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DOW = lang === 'nl' ? ['zo','ma','di','wo','do','vr','za'] : lang === 'it' ? ['dom','lun','mar','mer','gio','ven','sab'] : lang === 'de' ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const bin = (v: number) => (v < 0.25 ? 0 : v < 0.75 ? 1 : v < 1.5 ? 2 : v < 2.5 ? 3 : v < 3.5 ? 4 : v < 4.5 ? 5 : 6);
 const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
@@ -48,7 +48,7 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(weekRows, lang, 
 
 <main id="main" class="container page">
   <div class="page-head">
-    <h1>{L('Wann ist am Gotthard Stau?', 'When is the Gotthard congested?')}</h1>
+    <h1>{L('Wann ist am Gotthard Stau?', 'When is the Gotthard congested?', 'Wanneer is er file bij de Gotthardtunnel?', 'Quando si formano code al San Gottardo?')}</h1>
     <p>{t(lang, 'forecast.method')}</p>
   </div>
 
@@ -64,8 +64,8 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(weekRows, lang, 
   <!-- Day profile: both directions as small multiples on one scale -->
   <section class="section" aria-labelledby="dp-title">
     <div class="section__titles">
-      <h2 class="section__title" id="dp-title">{L('Tagesverlauf', 'Through the day')}</h2>
-      <p class="section__sub">{L('Erwartete Wartezeit, beide Richtungen auf derselben Skala', 'Expected waiting time, both directions on the same scale')}</p>
+      <h2 class="section__title" id="dp-title">{L('Tagesverlauf', 'Through the day', 'Verloop per dag', 'Andamento giornaliero')}</h2>
+      <p class="section__sub">{L('Erwartete Wartezeit, beide Richtungen auf derselben Skala', 'Expected waiting time, both directions on the same scale', 'Verwachte wachttijd, beide richtingen op dezelfde schaal', 'Attesa prevista nelle due direzioni sulla stessa scala')}</p>
     </div>
     <div class="filter-chips" id="dp-days" role="group" aria-label={t(lang, 'fchart.dayNav')}></div>
     <div class="readout" id="dp-readout" aria-live="polite">
@@ -100,17 +100,17 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(weekRows, lang, 
   <!-- Typical week -->
   <section class="section" aria-labelledby="wk-title">
     <div class="section__titles">
-      <h2 class="section__title" id="wk-title">{L('Die typische Woche', 'A typical week')}</h2>
-      <p class="section__sub">{L('Durchschnittlicher Stau nach Wochentag und Stunde, aus allen TCS-Meldungen (ganzjährig). Dunkler = mehr Stau.', 'Average queue by weekday and hour, from all TCS reports (year-round). Darker = more congestion.')}</p>
+      <h2 class="section__title" id="wk-title">{L('Die typische Woche', 'A typical week', 'Een typische week', 'Una settimana tipica')}</h2>
+      <p class="section__sub">{L('Durchschnittlicher Stau nach Wochentag und Stunde, aus allen TCS-Meldungen (ganzjährig). Dunkler = mehr Stau.', 'Average queue by weekday and hour, from all TCS reports (year-round). Darker = more congestion.', 'Gemiddelde file per weekdag en uur uit TCS-meldingen over het hele jaar. Donkerder betekent meer file.', 'Coda media per giorno e ora da tutte le segnalazioni TCS. I colori più scuri indicano code maggiori.')}</p>
     </div>
     <div class="heatmaps">
       {heatmaps.map((hm) => (
         <figure class="panel">
           <figcaption class="panel__cap">
             <span class={`dir-ink--${hm.dir}`}><Icon name={hm.icon} /></span>{hm.title}
-            <small>{L('Spitze', 'Peak')} {hm.peak}</small>
+            <small>{L('Spitze', 'Peak', 'Piek', 'Picco')} {hm.peak}</small>
           </figcaption>
-          <div class="heatmap" role="img" aria-label={`${hm.title}: ${L('Spitze', 'peak')} ${hm.peak}`}>
+          <div class="heatmap" role="img" aria-label={`${hm.title}: ${L('Spitze', 'peak', 'piek', 'picco')} ${hm.peak}`}>
             {hm.rows.map((r) => (
               <>
                 <span class="heatmap__day" aria-hidden="true">{r.day}</span>
@@ -120,7 +120,7 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(weekRows, lang, 
           </div>
           <div class="heatmap__hours" aria-hidden="true"><span></span><span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div>
           <div class="heat-legend" aria-hidden="true">
-            <span>{L('frei', 'clear')}</span>
+            <span>{L('frei', 'clear', 'vrij', 'libero')}</span>
             {[0, 1, 2, 3, 4, 5, 6].map((i) => <i class={`heat--${hm.dir} h${i}`}></i>)}
             <span>≥ {num(4.5)} km</span>
           </div>
@@ -129,25 +129,24 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(weekRows, lang, 
     </div>
     <p class="callout"><Icon name="info" />{L(
       'Hinreise am Samstag ab dem frühen Morgen Richtung Süden, Rückreise am Sonntagnachmittag Richtung Norden. Unter der Woche staut es sich fast nur zwischen 10 und 14 Uhr.',
-      'Outbound on Saturday from early morning heading south, return on Sunday afternoon heading north. On weekdays queues form almost only between 10:00 and 14:00.',
-    )}</p>
+      'Outbound on Saturday from early morning heading south, return on Sunday afternoon heading north. On weekdays queues form almost only between 10:00 and 14:00.', 'Vaak druk op zaterdagochtend richting zuiden en op zondagmiddag richting noorden. Op werkdagen vooral van 10.00 tot 14.00 uur.', 'Traffico verso sud già dal sabato mattina e verso nord la domenica pomeriggio. Nei feriali le code si concentrano fra le 10 e le 14.')}</p>
   </section>
 
   <!-- Calendar -->
   <section class="section" aria-labelledby="cal-title" id="calendar" data-dir="north">
     <div class="section__head">
       <div class="section__titles">
-        <h2 class="section__title" id="cal-title">{L('Kalender', 'Calendar')}</h2>
-        <p class="section__sub" id="cal-sub">{L('Erwartete Spitze pro Tag', 'Expected peak per day')}</p>
+        <h2 class="section__title" id="cal-title">{L('Kalender', 'Calendar', 'Kalender', 'Calendario')}</h2>
+        <p class="section__sub" id="cal-sub">{L('Erwartete Spitze pro Tag', 'Expected peak per day', 'Verwachte piek per dag', 'Picco previsto per giorno')}</p>
       </div>
-      <div class="seg" role="group" aria-label={L('Fahrtrichtung', 'Direction')}>
+      <div class="seg" role="group" aria-label={L('Fahrtrichtung', 'Direction', 'Rijrichting', 'Direzione')}>
         <button type="button" class="seg__btn" id="cal-north" aria-pressed="true"><Icon name="arrow_down" size={18} />{t(lang, 'dir.south')}</button>
         <button type="button" class="seg__btn" id="cal-south" aria-pressed="false"><Icon name="arrow_up" size={18} />{t(lang, 'dir.north')}</button>
       </div>
     </div>
     <div class="cal-nav">
-      <button type="button" class="icon-btn" id="cal-prev" aria-label={L('Frühere Monate', 'Earlier months')}><Icon name="chevron_left" /></button>
-      <button type="button" class="icon-btn" id="cal-next" aria-label={L('Spätere Monate', 'Later months')}><Icon name="chevron_right" /></button>
+      <button type="button" class="icon-btn" id="cal-prev" aria-label={L('Frühere Monate', 'Earlier months', 'Vorige maanden', 'Mesi precedenti')}><Icon name="chevron_left" /></button>
+      <button type="button" class="icon-btn" id="cal-next" aria-label={L('Spätere Monate', 'Later months', 'Volgende maanden', 'Mesi successivi')}><Icon name="chevron_right" /></button>
       <span class="section__sub" id="cal-range"></span>
     </div>
     <div class="cal-months" id="cal-months" aria-live="polite"></div>
@@ -155,34 +154,34 @@ const ssrForecast = `<!--SSR:forecast-week-->${forecastWeekHtml(weekRows, lang, 
       {(['low', 'moderate', 'high', 'extreme'] as const).map((lv) => (
         <span class="legend__item"><span class="swatch" data-level-dir="north" data-level={lv}></span>{t(lang, `forecast.${lv}` as 'forecast.low')}</span>
       ))}
-      <span class="legend__item"><span style="width: 14px; height: 3px; border-radius: 1px; background: var(--md-on-surface-variant)"></span>{L('Ferien und Feiertage', 'School breaks and holidays')}</span>
-      <span class="legend__item"><span class="swatch--ring"></span>{L('Heute', 'Today')}</span>
+      <span class="legend__item"><span style="width: 14px; height: 3px; border-radius: 1px; background: var(--md-on-surface-variant)"></span>{L('Ferien und Feiertage', 'School breaks and holidays', 'Vakanties en feestdagen', 'Vacanze e festività')}</span>
+      <span class="legend__item"><span class="swatch--ring"></span>{L('Heute', 'Today', 'Vandaag', 'Oggi')}</span>
     </div>
     <p class="section__note">{t(lang, 'forecast.disclaimer')}</p>
   </section>
 
   <!-- Holidays -->
   <section aria-labelledby="hol-title" style="display: flex; flex-direction: column; gap: 16px">
-    <h2 class="section__title" id="hol-title">{L('Ferien und Feiertage', 'Holidays')}</h2>
+    <h2 class="section__title" id="hol-title">{L('Ferien und Feiertage', 'Holidays', 'Vakantieverkeer', 'Traffico festivo')}</h2>
     <div class="tiles">
       <div class="tile">
-        <span class="tile__label">{L('Ostern', 'Easter')}</span>
-        <span class="tile__value">{L('Do / Fr', 'Thu / Fri')}</span>
-        <span class="tile__note">{L('Die längsten Staus Richtung Süden treten oft vor Ostern auf. Richtung Norden ist der Ostermontag kritisch.', 'The longest southbound queues often form before Easter. Northbound, watch for the return on Easter Monday.')}</span>
+        <span class="tile__label">{L('Ostern', 'Easter', 'Pasen', 'Pasqua')}</span>
+        <span class="tile__value">{L('Do / Fr', 'Thu / Fri', 'do / vr', 'gio / ven')}</span>
+        <span class="tile__note">{L('Die längsten Staus Richtung Süden treten oft vor Ostern auf. Richtung Norden ist der Ostermontag kritisch.', 'The longest southbound queues often form before Easter. Northbound, watch for the return on Easter Monday.', 'De langste files naar het zuiden ontstaan vaak voor Pasen. Let op de terugreis naar het noorden op tweede paasdag.', 'Le code più lunghe verso sud si formano spesso prima di Pasqua. Per il rientro verso nord attenzione a Pasquetta.')}</span>
       </div>
       <div class="tile">
-        <span class="tile__label">{L('Tag der Arbeit', 'Labour Day')}</span>
-        <span class="tile__value">{L('1. Mai', '1 May')}</span>
-        <span class="tile__note">{L('Wochentag und Brückentage bestimmen das Reisefenster. Für diesen Feiertag gibt es nur wenige Messungen.', 'The weekday and possible long weekend determine when people travel. Only a few historical reports cover this holiday.')}</span>
+        <span class="tile__label">{L('Tag der Arbeit', 'Labour Day', 'Dag van de Arbeid', 'Festa del lavoro')}</span>
+        <span class="tile__value">{L('1. Mai', '1 May', '1 mei', '1° maggio')}</span>
+        <span class="tile__note">{L('Wochentag und Brückentage bestimmen das Reisefenster. Für diesen Feiertag gibt es nur wenige Messungen.', 'The weekday and possible long weekend determine when people travel. Only a few historical reports cover this holiday.', 'De weekdag en een mogelijk lang weekend bepalen het reispatroon. Er zijn weinig historische metingen voor deze periode.', 'Il giorno della settimana e un eventuale ponte influiscono sulle partenze. I dati storici disponibili sono pochi.')}</span>
       </div>
       <div class="tile">
-        <span class="tile__label">{L('Schulferien', 'School breaks')}</span>
-        <span class="tile__value">{calendars.regions.length} {L('Regionen', 'regions')}</span>
-        <span class="tile__note">{L('Die Prognose berücksichtigt den Ferienbeginn und die Rückreise in sieben Ländern. Je nach Region und Jahr fehlen einzelne Termine.', 'The forecast accounts for departures and returns across seven countries. Coverage varies by region and year.')}</span>
+        <span class="tile__label">{L('Schulferien', 'School breaks', 'Schoolvakanties', 'Vacanze scolastiche')}</span>
+        <span class="tile__value">{calendars.regions.length} {L('Regionen', 'regions', 'regio’s', 'regioni')}</span>
+        <span class="tile__note">{L('Die Prognose berücksichtigt den Ferienbeginn und die Rückreise in sieben Ländern. Je nach Region und Jahr fehlen einzelne Termine.', 'The forecast accounts for departures and returns across seven countries. Coverage varies by region and year.', 'We houden rekening met vertrek en terugkeer in zeven landen. De dekking verschilt per regio en jaar.', 'Le previsioni considerano partenze e rientri in sette Paesi. La copertura varia per regione e anno.')}</span>
       </div>
     </div>
-    <p class="section__note">{L('Die Sicherheit hängt von der Vorlaufzeit und verfügbaren Messungen ab. Die Spanne zeigt einen typischen und einen starken Reisetag. Sie ist keine Obergrenze.', 'Confidence reflects the lead time and the available observations. The range shows a typical and a busy day. Delays can exceed it.')}</p>
-    <p class="section__note">{L('Ferienkalender', 'Calendars')} © <a href="https://www.openholidaysapi.org/en/">OpenHolidays API</a> &amp; {L('Mitwirkende', 'contributors')} (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>) · <a href="/school-holidays.json">{L('Kalenderdaten', 'Calendar data')}</a></p>
+    <p class="section__note">{L('Die Sicherheit hängt von der Vorlaufzeit und verfügbaren Messungen ab. Die Spanne zeigt einen typischen und einen starken Reisetag. Sie ist keine Obergrenze.', 'Confidence reflects the lead time and the available observations. The range shows a typical and a busy day. Delays can exceed it.', 'De zekerheid hangt af van de tijd tot vertrek en de beschikbare gegevens. De marge loopt van een normale tot een drukke dag.', 'L’affidabilità dipende dall’anticipo e dai dati disponibili. L’intervallo va da una giornata tipica a una intensa.')}</p>
+    <p class="section__note">{L('Ferienkalender', 'Calendars', 'Kalenders', 'Calendari')} © <a href="https://www.openholidaysapi.org/en/">OpenHolidays API</a> &amp; {L('Mitwirkende', 'contributors', 'bijdragers', 'collaboratori')} (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>) · <a href="/school-holidays.json">{L('Kalenderdaten', 'Calendar data', 'Kalendergegevens', 'Dati del calendario')}</a></p>
   </section>
 </main>
 <script src="../scripts/forecasts.ts"></script>

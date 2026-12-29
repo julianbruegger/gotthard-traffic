@@ -31,7 +31,7 @@ const updatedHuman = formatUpdated(data.updated, lang);
     <Icon name="help" class="icon status-icon--unknown" />
     <span id="status-label"><!--SSR:status-label-->{label}<!--/SSR--></span>
   </span>
-  <a href="#arrival-planner" id="plan-link" hidden><Icon name="schedule" size={17} />{lang === 'de' ? 'Planen' : 'Plan trip'}</a>
+  <a href="#arrival-planner" id="plan-link" hidden><Icon name="schedule" size={17} />{t(lang, 'plan.link')}</a>
   <a href="#traffic-map"><Icon name="map" size={17} />{t(lang, 'map.link')}</a>
 </div>
 <div aria-live="polite"><p class="hero__stale" id="hero-stale" hidden><!--SSR:board-warning--><!--/SSR--></p></div>
