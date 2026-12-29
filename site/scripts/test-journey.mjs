@@ -67,6 +67,39 @@ assert.ok(blocked.quiet.arrival >= new Date(closure.to));
 assert.equal(planArrivals(now, 60, 'north', 'en', [{ ...closure, to: null }]).quiet, null);
 console.log('ok   direction, comparison, missing data, closures and Swiss arrival times');
 
+// Airolo, 19:14 Swiss time. The profile says 0–1 min while the board says 30.
+const evening = new Date('2026-12-29T18:14:00Z');
+const reading = {
+  updated: '2026-12-29T18:12:00Z',
+  tunnel: { status: 'congested', north: { queueKm: 0, waitMinutes: 0 }, south: { queueKm: 3, waitMinutes: 30 } },
+  pass: { status: 'closed' },
+};
+function eveningPlan(side, drive = 0, snapshot = reading, closures = []) {
+  return planArrivals(evening, drive, side, 'de', closures, suggestDiversions(snapshot, 'de', side, evening));
+}
+const jam = eveningPlan('south');
+assert.equal(jam.rows[0].arrival.wait, 30);
+assert.equal(jam.rows[0].arrival.quiet, false);
+assert.ok(jam.quiet && +jam.quiet.arrival >= +evening + 30 * 60000);
+assert.equal(eveningPlan('north').rows[0].arrival.wait, 0);
+assert.equal(jam.rows[1].arrival.current, false);
+assert.ok(jam.upcoming.every(a => !a.current));
+const later = eveningPlan('south', 15).rows[0].arrival;
+assert.equal(later.current, false);
+assert.equal(later.quiet, false);
+assert.equal(later.typical, planArrivals(evening, 15, 'south', 'de').rows[0].arrival.typical);
+const withStatus = status => ({ ...reading, tunnel: { ...reading.tunnel, status } });
+assert.equal(eveningPlan('south', 0, withStatus('closed')).rows[0].arrival.closed, true);
+assert.equal(eveningPlan('south', 0, reading, [{ from: '2026-12-29T18:35:00Z', to: null }]).rows[0].arrival.closed, true);
+for (const snapshot of [null, withStatus('unknown'), { ...reading, updated: '2026-12-29T17:50:00Z' },
+  { ...reading, tunnel: { ...reading.tunnel, south: { queueKm: 3, waitMinutes: null } } }]) {
+  const plan = eveningPlan('south', 0, snapshot);
+  assert.equal(plan.rows[0].arrival.wait, null);
+  assert.equal(plan.rows[0].arrival.quiet, false);
+  assert.equal(plan.quiet, null);
+}
+console.log('ok   immediate arrivals use the selected live wait, future arrivals keep their forecasts');
+
 // Shared settings are untrusted URL input. Use the same allowed values as the form.
 for (const lang of LANGS) {
   assert.deepEqual(Object.keys(translations[lang]).sort(), Object.keys(translations.de).sort());

@@ -3,7 +3,7 @@ import { fmtTime, fmtDayMonth, swissIsoDate } from '../lib/swiss-time';
 import type { Direction } from '../lib/forecast-chart';
 import { dataFreshness, formatQueue, formatWait, portalFigures } from '../lib/format';
 import { planArrivals, type Arrival } from '../lib/planner';
-import { suggestDiversions } from '../lib/diversion';
+import { suggestDiversions, type DiversionResult } from '../lib/diversion';
 import { iconSvg } from '../lib/icons';
 import type { GotthardData } from '../lib/types';
 
@@ -104,30 +104,35 @@ export function renderJourney(lang: Lang, side: Direction, snapshot: GotthardDat
   const best = comparison.routes.find(r => r.recommended);
   text('journey-alt', best ? best.name : (t(lang, 'plan.compare')));
   text('journey-delta', best?.difference != null ? delta(best.difference) : '');
-  renderPlanner(lang, side, now, data, town);
+  renderPlanner(lang, side, now, data, town, comparison);
 }
 
-function renderPlanner(lang: Lang, side: Direction, now: Date, data: GotthardData | null, town: string) {
+function renderPlanner(lang: Lang, side: Direction, now: Date, data: GotthardData | null, town: string, live: DiversionResult) {
   const today = swissIsoDate(now);
-  const closed = data?.tunnel.status === 'closed';
+  const { closed } = live;
   const minutes = (n: number) => n + ' ' + t(lang, 'portal.minutes');
   const stamp = (time: Date) => (swissIsoDate(time) === today ? '' : fmtDayMonth(time, lang) + ' · ') + fmtTime(time);
 
   const drive = Number((byId('drive-minutes') as HTMLSelectElement).value);
-  const plan = planArrivals(now, drive, side, lang, data?.tunnel.plannedClosures);
-  const wait = (a: Arrival) => a.closed ? t(lang, 'status.closed')
-    : a.busy === a.typical ? minutes(a.typical) : `${a.typical}–${minutes(a.busy)}`;
-  const block = closed || !data || data.tunnel.status === 'unknown';
+  const plan = planArrivals(now, drive, side, lang, data?.tunnel.plannedClosures, live);
+  const block = closed || live.wait === null;
   const portal = data && portalFigures(data, side, now);
+  const liveWait = closed ? t(lang, 'status.closed') : portal && !block ? formatWait(portal, lang) : '–';
+  function wait(a: Arrival, hourly = false) {
+    if (a.closed) return t(lang, 'status.closed');
+    if (a.current) return a.wait === null ? '–' : `${t(lang, 'nav.live')} · ${liveWait}`;
+    if (hourly) return '~' + minutes(a.typical);
+    return a.busy === a.typical ? minutes(a.typical) : `${a.typical}–${minutes(a.busy)}`;
+  }
   text('journey-direction', t(lang, side === 'north' ? 'dir.south' : 'dir.north'));
   text('journey-route', `${town} → ${t(lang, side === 'north' ? 'trip.south' : 'trip.north')}`);
   text('journey-queue', data && portal && data.updated
     ? `${fmtTime(new Date(data.updated))} · ${formatQueue(portal.queueKm, lang)}`
     : t(lang, 'hero.staleUnavailable'));
-  text('journey-wait', closed ? t(lang, 'status.closed') : portal ? formatWait(portal, lang) : '–');
+  text('journey-wait', liveWait);
   text('journey-title', (t(lang, 'plan.forecast') + ' ') + town);
   byId('journey-hours')!.innerHTML = plan.upcoming.map(a =>
-    `<div><span>${stamp(a.time)}</span><strong>${a.closed ? t(lang, 'status.closed') : '~' + minutes(a.typical)}</strong></div>`
+    `<div><span>${stamp(a.time)}</span><strong>${wait(a, true)}</strong></div>`
   ).join('');
 
   text('drive-label', (t(lang, 'plan.drive') + ' ') + town);

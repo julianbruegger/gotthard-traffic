@@ -83,8 +83,8 @@ return [
     // pings https://api.indexnow.org/indexnow (Bing, Yandex, ...) with the live
     // pages, at most once per 30 minutes. Empty/absent = disabled. The key is
     // public by design: 8-128 characters a-z, A-Z, 0-9 and "-" (e.g. a UUID).
-    // The collector writes <web root>/<key>.txt itself when it is missing (also
-    // after a deploy removed it) and uses site_url above as host. Instead of
+    // Deploys notify changed sitemap pages using data/indexnow-deploy.json.
+    // The collector restores a missing <web root>/<key>.txt and uses site_url above. Instead of
     // setting it here you can pass INDEXNOW_KEY in the cron job's environment.
     // State: data/indexnow-state.json (override with 'indexnow_state_file').
     // 'indexnow_key' => '',

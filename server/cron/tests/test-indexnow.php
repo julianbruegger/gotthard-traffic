@@ -65,8 +65,12 @@ $a['payload'] = ($calls[0]['url'] ?? '') === 'https://api.indexnow.org/indexnow'
     && $body['urlList'] === [
         'https://gotthard.jubr.app/',
         'https://gotthard.jubr.app/en/',
+        'https://gotthard.jubr.app/nl/',
+        'https://gotthard.jubr.app/it/',
         'https://gotthard.jubr.app/sperrungen',
         'https://gotthard.jubr.app/en/closures',
+        'https://gotthard.jubr.app/nl/afsluitingen',
+        'https://gotthard.jubr.app/it/chiusure',
     ];
 // New closure 10 min later: rate-limited, stays pending ...
 $a['change within 30 min rate-limited'] = $n->maybePing(snap('congested', [$c1]), snap('congested'), $t0 + 960) === 'rate-limited' && count($calls) === 1;
@@ -98,6 +102,51 @@ $a['state persisted'] = ($state['lastPing'] ?? null) === $t0 + 7800 && ($state['
 $a['key file written'] = $n->ensureKeyFile($tmp) && file_get_contents("{$tmp}/{$key}.txt") === $key;
 file_put_contents("{$tmp}/{$key}.txt", 'stale');
 $a['key file repaired'] = $n->ensureKeyFile($tmp . '/') && file_get_contents("{$tmp}/{$key}.txt") === $key;
+
+// Deployment notifications use their own baseline and canonical <loc>s only.
+$calls = [];
+$base = 'https://gotthard.jubr.app';
+$deploy = new IndexNow($key, $base . '/', $tmp . '/data/indexnow-deploy.json', $sender);
+$writeMap = static function (array $urls) use ($tmp): void {
+    $xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">';
+    foreach ($urls as $url) {
+        $xml .= '<url><loc>' . $url . '</loc><xhtml:link rel="alternate" href="https://example.com/"/></url>';
+    }
+    file_put_contents($tmp . '/sitemap-0.xml', $xml . '</urlset>');
+};
+mkdir($tmp . '/it');
+foreach (['index','it','it/pasqua','nl'] as $page) {
+    file_put_contents($tmp . '/' . $page . '.html', 'First version');
+}
+$first = ["$base/", "$base/it/", "$base/it/pasqua"];
+$writeMap($first);
+$httpCode = 202;
+$a['deploy submits all canonical URLs on first run'] =
+    $deploy->notifyDeployment($tmp) === ['count' => 3, 'status' => 202] && $calls[0]['body']['urlList'] === $first;
+$a['deploy skips identical pages'] = $deploy->notifyDeployment($tmp)['count'] === 0 && count($calls) === 1;
+$writeMap(["$base/", "$base/it/", "$base/nl/"]);
+file_put_contents($tmp . '/it.html', 'Updated');
+$httpCode = 503;
+try {
+    $deploy->notifyDeployment($tmp);
+    $a['deploy reports a failed ping'] = false;
+} catch (RuntimeException $e) {
+    $a['deploy reports a failed ping'] = str_contains($e->getMessage(), '503');
+}
+$httpCode = 200;
+$a['deploy retries changed, added and removed pages'] = $deploy->notifyDeployment($tmp)['count'] === 3
+    && $calls[1] === $calls[2] && $calls[2]['body']['urlList'] === ["$base/it/", "$base/nl/", "$base/it/pasqua"];
+foreach ([[], ['https://example.com/'], ["$base/../data"], ["$base/?drive=30"], ["$base/missing"]] as $badUrls) {
+    $writeMap($badUrls);
+    $label = 'reject incomplete or unsafe sitemap ' . implode(',', $badUrls);
+    try {
+        $deploy->notifyDeployment($tmp);
+        $a[$label] = false;
+    } catch (RuntimeException) {
+        $a[$label] = count($calls) === 3;
+    }
+}
+$a['deploy leaves collector state intact'] = json_decode(file_get_contents($statePath), true) === $state;
 
 // cleanup
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
