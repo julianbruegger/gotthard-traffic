@@ -96,8 +96,9 @@ jobs:
           DB_NAME:   ${{ secrets.DB_NAME }}
           DB_USER:   ${{ secrets.DB_USER }}
           DB_PASS:   ${{ secrets.DB_PASS }}
-          # Optional: enables IndexNow pings from the collector (empty = off).
+          # Used by the post-deploy submission and the traffic collector.
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://gotthard.jubr.app' }}
         run: |
           # The collector resolves the error log on the host. Exporting __DIR__
           # here would bake the Actions runner path into the deployed config.
@@ -114,6 +115,7 @@ jobs:
                 'db_user'       => getenv('DB_USER'),
                 'db_pass'       => getenv('DB_PASS'),
                 'indexnow_key'  => getenv('INDEXNOW_KEY') ?: null,
+                'site_url'      => trim(getenv('SITE_URL')),
             ];
             \$php = '<?php' . PHP_EOL . 'return ' . var_export(\$config, true) . ';' . PHP_EOL;
             file_put_contents('deploy-staging/cron/config.php', \$php);
@@ -168,8 +170,6 @@ jobs:
           ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
             "cd $(printf '%q' "$REMOTE_PATH") && php cron/migrate.php"
 
-          rm -f ~/.ssh/deploy_key
-
       - name: Smoke test
         env:
           SITE_URL: ${{ vars.SITE_URL || 'https://gotthard.jubr.app' }}
@@ -219,8 +219,25 @@ jobs:
 
           # Internal files must not be public (#53)
           must_be_blocked data/stats-cache.json
+          must_be_blocked data/indexnow-deploy.json
           must_be_blocked schema.sql
           must_be_blocked lib/Db.php
+
+      - name: Notify IndexNow of page changes
+        continue-on-error: true
+        env:
+          SSH_HOST:    ${{ secrets.HOSTPOINT_HOST }}
+          SSH_USER:    ${{ secrets.HOSTPOINT_USER }}
+          REMOTE_PATH: ${{ secrets.HOSTPOINT_PATH }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/deploy_key" -o BatchMode=yes -o ConnectTimeout=15 \
+            "${SSH_USER//[[:space:]]/}@${SSH_HOST//[[:space:]]/}" \
+            "cd $(printf '%q' "${REMOTE_PATH//[[:space:]]/}") && php cron/indexnow-deploy.php"
+
+      - name: Remove deployment key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
 
   forecast-comparison:
     needs: build-and-deploy

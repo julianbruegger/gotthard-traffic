@@ -95,11 +95,17 @@ last 90 days of weather once: `php cron/fetch-traffic.php --backfill-weather`.
 Optional settings (failure alert mail, health threshold, retention, weather
 switch, IndexNow) are documented in `config.example.php`.
 
-IndexNow: with `indexnow_key` set (or `INDEXNOW_KEY` in the cron job's
-environment, since the deploy regenerates `config.php`), the collector pings
-`api.indexnow.org` with the live pages whenever the tunnel status or the
-planned closures change (at most every 30 min) and writes `<webroot>/<key>.txt`
-itself when it is missing (a deploy removes it; the next run restores it).
+Set the `INDEXNOW_KEY` deployment secret to enable IndexNow. The deploy writes
+`<webroot>/<key>.txt` and runs `php cron/indexnow-deploy.php` after the smoke
+test. The first run submits all canonical sitemap URLs. Subsequent deploys
+compare built HTML with the last accepted batch in `data/indexnow-deploy.json`
+and submit added, changed and removed pages. A failed submission leaves this
+baseline intact for the next deploy and does not block the forecast job.
+HTTP 202 means key validation is pending.
+
+Separately, the collector notifies IndexNow about the home and closure pages
+in all four languages when tunnel status or planned closures change (at most
+every 30 minutes). It can also read `INDEXNOW_KEY` from the cron environment.
 
 ## Local development
 

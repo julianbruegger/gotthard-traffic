@@ -24,7 +24,7 @@ final class IndexNow
     public const ENDPOINT = 'https://api.indexnow.org/indexnow';
     public const MIN_INTERVAL = 1800;
     /** Pages whose content follows the live status. */
-    public const PATHS = ['/', '/en/', '/sperrungen', '/en/closures'];
+    public const PATHS = ['/', '/en/', '/nl/', '/it/', '/sperrungen', '/en/closures', '/nl/afsluitingen', '/it/chiusure'];
 
     /** @var callable(string, string): int */
     private $sender;
@@ -145,14 +145,70 @@ final class IndexNow
         return $ok ? 'pinged' : 'failed';
     }
 
-    public function payload(): string
+    /**
+     * Compare deployed HTML templates, not the changing HTTP responses.
+     * Use a separate state file from the collector so neither overwrites
+     * the other's baseline. Only advance it after IndexNow accepts the batch.
+     *
+     * @return array{count: int, status: ?int}
+     */
+    public function notifyDeployment(string $root): array
+    {
+        if (!$this->ensureKeyFile($root)) {
+            throw new RuntimeException('Missing or invalid IndexNow key file');
+        }
+        $base = rtrim($this->siteUrl, '/');
+        $pages = [];
+        foreach (glob($root . '/sitemap-[0-9]*.xml') ?: [] as $file) {
+            $xml = simplexml_load_file($file, SimpleXMLElement::class, LIBXML_NONET);
+            if ($xml === false || $xml->getName() !== 'urlset' || !isset($xml->url)) {
+                throw new RuntimeException('Invalid or empty sitemap');
+            }
+            foreach ($xml->url as $entry) {
+                $url = trim((string) $entry->loc);
+                $path = substr($url, strlen($base));
+                if (!str_starts_with($url, $base . '/') || !preg_match('~^/(?:[a-z0-9-]+(?:/[a-z0-9-]*)?)?$~D', $path)) {
+                    throw new RuntimeException('Unexpected URL in deployment sitemap');
+                }
+                // Astro file output: / -> index.html, /it/ -> it.html, /it/pasqua -> it/pasqua.html.
+                $template = $root . ($path === '/' ? '/index' : rtrim($path, '/')) . '.html';
+                $hash = is_file($template) ? hash_file('sha256', $template) : false;
+                if ($hash === false) {
+                    throw new RuntimeException('Missing HTML for ' . $path);
+                }
+                $pages[$url] = $hash;
+            }
+        }
+        if (!$pages) {
+            throw new RuntimeException('No deployment sitemap URLs found');
+        }
+
+        $before = $this->loadState()['pages'] ?? [];
+        $urls = array_keys(array_diff_assoc($pages, $before) + array_diff_key($before, $pages));
+        if (!$urls) {
+            return ['count' => 0, 'status' => null];
+        }
+        if (count($urls) > 10000) {
+            throw new RuntimeException('IndexNow batch exceeds 10000 URLs');
+        }
+        $status = (int) ($this->sender)(self::ENDPOINT, $this->payload($urls));
+        if ($status !== 200 && $status !== 202) {
+            throw new RuntimeException('IndexNow submission failed (HTTP ' . $status . ')');
+        }
+        if (!$this->saveState(['pages' => $pages])) {
+            throw new RuntimeException('Could not save the IndexNow deployment baseline');
+        }
+        return ['count' => count($urls), 'status' => $status];
+    }
+
+    public function payload(?array $urls = null): string
     {
         $base = rtrim($this->siteUrl, '/');
         return (string) json_encode([
             'host'        => (string) parse_url($base, PHP_URL_HOST),
             'key'         => $this->key,
             'keyLocation' => $base . '/' . $this->key . '.txt',
-            'urlList'     => $this->urls(),
+            'urlList'     => $urls ?? $this->urls(),
         ], JSON_UNESCAPED_SLASHES);
     }
 
@@ -183,13 +239,13 @@ final class IndexNow
         return is_array($json) ? $json : [];
     }
 
-    private function saveState(array $state): void
+    private function saveState(array $state): bool
     {
         $dir = dirname($this->statePath);
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
-        @file_put_contents($this->statePath, json_encode($state, JSON_UNESCAPED_SLASHES), LOCK_EX);
+        return @file_put_contents($this->statePath, json_encode($state, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false;
     }
 
     /** Default sender: POST JSON with short timeouts. Returns the HTTP status (0 on error). */
