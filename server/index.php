@@ -87,23 +87,23 @@ if ($page !== '' && (!preg_match('/^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/', $page)
 if ($page === 'index') {
     ssr_redirect('/');
 }
-$isHome = $page === '' || $page === 'en';
+$sections = ['en', 'nl', 'it'];
+$isHome = $page === '' || in_array($page, $sections, true);
 
 // Duplicate URLs -> one canonical URL (defensive; .htaccess does the same for
 // client requests). "?lang=xx" / "?lan=xx" on a home page goes to that
 // language's home, on any other page the parameter is dropped.
 $queryLang = $requestQuery['lang'] ?? $requestQuery['lan'] ?? null;
 if ($queryLang !== null) {
-    ssr_redirect($isHome ? ($queryLang === 'en' ? '/en/' : '/') : '/' . $page);
+    ssr_redirect($isHome ? (in_array($queryLang, $sections, true) ? '/' . $queryLang . '/' : '/') : '/' . $page);
 }
-// The English home lives at "/en/" (with slash); every other page has none
-// (trailingSlash: 'never'): "/en" -> "/en/", "/forecasts/" -> "/forecasts".
+// Only language roots use a trailing slash. Preserve shared planner queries.
 $query = (string) (parse_url($requestUri, PHP_URL_QUERY) ?? '');
 $query = $query !== '' ? '?' . $query : '';
-if ($requestPath === '/en') {
-    ssr_redirect('/en/' . $query);
+if (preg_match('~^/(en|nl|it)$~', $requestPath)) {
+    ssr_redirect($requestPath . '/' . $query);
 }
-if ($requestPath !== '/' && $requestPath !== '/en/' && str_ends_with($requestPath, '/') && !str_contains($requestPath, '..')) {
+if ($requestPath !== '/' && !preg_match('~^/(en|nl|it)/$~', $requestPath) && str_ends_with($requestPath, '/') && !str_contains($requestPath, '..')) {
     $clean = rtrim($requestPath, '/');
     ssr_redirect(($clean === '' ? '/' : $clean) . $query);
 }
@@ -139,7 +139,7 @@ if (is_file(__DIR__ . '/lib/CrawlerLog.php')) {
 $template = (string) file_get_contents($real);
 
 // Language from the template itself (<html lang="xx">). Format/I18n strings
-// exist for de and en; other languages get the English wording.
+// default to English only for unknown languages.
 $lang = preg_match('/<html\b[^>]*\slang="([a-zA-Z]{2})/', $template, $m) ? strtolower($m[1]) : 'de';
 $ssrLang = I18n::isSupported($lang) ? $lang : 'en';
 
@@ -179,7 +179,7 @@ $forecast = Ssr::needsForecast($template) ? ForecastTable::load(__DIR__ . '/fore
 // Home pages: canonical from a fixed base (never HTTP_HOST / REQUEST_URI),
 // "<base>/" for de, "<base>/en/" for en. Other pages keep Astro's own head.
 $siteUrl      = rtrim((string) $siteUrl, '/');
-$canonicalUrl = $page === 'en' ? $siteUrl . '/en/' : $siteUrl . '/';
+$canonicalUrl = $siteUrl . '/' . ($isHome && $page !== '' ? $page . '/' : '');
 
 $html = Ssr::render($template, $data, $ssrLang, $canonicalUrl, [
     'head'     => $isHome,

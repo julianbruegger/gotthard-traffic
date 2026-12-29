@@ -1,5 +1,5 @@
 ---
-import { t, type Lang } from '../lib/i18n';
+import { LANGS, t, type Lang } from '../lib/i18n';
 import Icon from './Icon.astro';
 import { lookupPath, routePath } from '../lib/routes';
 
@@ -10,12 +10,11 @@ interface Props {
 }
 const { lang, currentPage = 'status' } = Astro.props;
 
-// The DE/EN switch points at the same page in the other language, looked up in
+// The language switch points at the same page in the other language, looked up in
 // the route map (slugs differ per language, e.g. /sperrungen ↔ /en/closures).
 const route = lookupPath(Astro.url.pathname);
 const langHref = (l: Lang) => routePath(route?.key ?? 'home', l);
-const deHref = langHref('de');
-const enHref = langHref('en');
+const names = { de: 'Deutsch', en: 'English', nl: 'Nederlands', it: 'Italiano' };
 const home = (l: Lang) => routePath('home', l);
 
 const links = [
@@ -36,7 +35,7 @@ const brandLive = brandMain === brandTitle ? '' : ' Live';
       <span class="site-header__mark"><Icon name="terrain" size={24} /></span>
       <span>{brandMain}{brandLive && <span class="site-header__live">{brandLive}</span>}</span>
     </a>
-    <nav class="site-nav" aria-label={lang === 'de' ? 'Hauptnavigation' : 'Main navigation'}>
+    <nav class="site-nav" aria-label={t(lang, 'nav.main')}>
       {links.map((l) => (
         <a href={l.href} class="site-nav__link" aria-current={currentPage === l.key ? 'page' : undefined}>
           <Icon name={l.icon} size={20} />{l.label}
@@ -44,10 +43,14 @@ const brandLive = brandMain === brandTitle ? '' : ' Live';
       ))}
     </nav>
     <div class="header__actions">
-      <nav class="lang-switch" aria-label={lang === 'de' ? 'Sprache' : 'Language'}>
-        <a href={deHref} lang="de" aria-current={lang === 'de' ? 'true' : 'false'} data-lang-link="de">DE</a>
-        <a href={enHref} lang="en" aria-current={lang === 'en' ? 'true' : 'false'} data-lang-link="en">EN</a>
-      </nav>
+      <details class="language-menu">
+        <summary aria-label={t(lang, 'nav.language') + ' · ' + names[lang]}>{lang.toUpperCase()} <Icon name="chevron_right" size={16} /></summary>
+        <nav aria-label={t(lang, 'nav.language')}>
+          {LANGS.map(l => <a href={langHref(l)} lang={l} hreflang={l} aria-current={lang === l ? 'true' : 'false'} data-lang-link={l}>
+            {names[l]}{lang === l && <Icon name="check" size={18} />}
+          </a>)}
+        </nav>
+      </details>
       <button type="button" class="icon-btn theme-toggle" id="theme-toggle" aria-label={t(lang, 'theme.toggle')}>
         <Icon name="moon" size={22} class="icon theme-toggle__moon" />
         <Icon name="sun" size={22} class="icon theme-toggle__sun" />
@@ -55,3 +58,18 @@ const brandLive = brandMain === brandTitle ? '' : ' Live';
     </div>
   </div>
 </header>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('.language-menu');
+  if (menu) {
+    document.addEventListener('click', (e) => {
+      if (!menu.contains(e.target as Node)) menu.open = false;
+    });
+    menu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { menu.open = false; menu.querySelector('summary')?.focus(); }
+    });
+    menu.addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !menu.contains(e.relatedTarget as Node)) menu.open = false;
+    });
+  }
+</script>

@@ -33,7 +33,7 @@ export function swissIsoDate(d: Date): string {
 export function fmtIsoDayMonth(iso: string, lang: Lang): string {
   const [, m, d] = iso.split('-');
   if (!m || !d) return iso;
-  return lang === 'de' ? `${pad2(Number(d))}.${pad2(Number(m))}.` : `${Number(d)} ${MONTHS_EN[Number(m) - 1]}`;
+  return lang === 'nl' || lang === 'it' ? d + '/' + m : lang === 'de' ? `${pad2(Number(d))}.${pad2(Number(m))}.` : `${Number(d)} ${MONTHS_EN[Number(m) - 1]}`;
 }
 
 /** "11.11." / "11 Nov". */
@@ -44,12 +44,12 @@ export function fmtDayMonth(d: Date, lang: Lang): string {
 /** "11.11.2026, 10:27" / "11 Nov 2026, 10:27". */
 export function fmtDateTime(d: Date, lang: Lang): string {
   const [y, m, day] = swissIsoDate(d).split('-');
-  const date = lang === 'de' ? `${day}.${m}.${y}` : `${Number(day)} ${MONTHS_EN[Number(m) - 1]} ${y}`;
+  const date = lang === 'nl' || lang === 'it' ? [day, m, y].join('/') : lang === 'de' ? `${day}.${m}.${y}` : `${Number(day)} ${MONTHS_EN[Number(m) - 1]} ${y}`;
   return `${date}, ${fmtTime(d)}`;
 }
 
 /** "Mi, 11.11." / "Wed, 11 Nov" (weekday + day/month, Swiss calendar day). */
 export function fmtWeekdayDate(d: Date, lang: Lang): string {
-  const wd = formatter(`wd-${lang}`, lang === 'de' ? 'de-CH' : 'en-GB', { weekday: 'short' }).format(d).replace(/\.$/, '');
+  const wd = formatter(`wd-${lang}`, lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-GB' : lang, { weekday: 'short' }).format(d).replace(/\.$/, '');
   return `${wd}, ${fmtDayMonth(d, lang)}`;
 }

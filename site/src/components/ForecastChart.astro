@@ -4,8 +4,9 @@ import Icon from './Icon.astro';
 
 interface Props {
   lang: Lang;
+  initial?: 'north' | 'south';
 }
-const { lang } = Astro.props;
+const { lang, initial = 'north' } = Astro.props;
 const levels = [
   ['low', t(lang, 'forecast.low')],
   ['moderate', t(lang, 'forecast.moderate')],
@@ -14,17 +15,17 @@ const levels = [
 ] as const;
 ---
 
-<section class="section fchart" id="fchart-section" data-direction="north" aria-labelledby="fchart-title">
+<section class="section fchart" id="fchart-section" data-direction={initial} aria-labelledby="fchart-title">
   <div class="section__head">
     <div class="section__titles">
       <h2 class="section__title" id="fchart-title">{t(lang, 'fchart.title')}</h2>
       <p class="section__sub" id="fchart-subtitle">{t(lang, 'fchart.subtitle')}</p>
     </div>
-    <div class="seg" role="group" aria-label={lang === 'de' ? 'Fahrtrichtung' : 'Direction'}>
-      <button type="button" id="fchart-portal-north" class="seg__btn" data-active="true" aria-pressed="true">
+    <div class="seg" role="group" aria-label={t(lang, 'trip.direction')}>
+      <button type="button" id="fchart-portal-north" class="seg__btn" data-active={String(initial === 'north')} aria-pressed={initial === 'north'}>
         <Icon name="arrow_down" size={18} />{t(lang, 'dir.south')}
       </button>
-      <button type="button" id="fchart-portal-south" class="seg__btn" data-active="false" aria-pressed="false">
+      <button type="button" id="fchart-portal-south" class="seg__btn" data-active={String(initial === 'south')} aria-pressed={initial === 'south'}>
         <Icon name="arrow_up" size={18} />{t(lang, 'dir.north')}
       </button>
     </div>
@@ -51,7 +52,7 @@ const levels = [
 
   <div class="leave" id="leave" data-dir="north">
     <div class="leave__head">
-      <h3 class="leave__title"><Icon name="schedule" />{lang === 'de' ? 'Ankunft am Tunnel' : 'Arrival at the tunnel'}</h3>
+      <h3 class="leave__title"><Icon name="schedule" />{t(lang, 'plan.at')}</h3>
       <p class="leave__window">{t(lang, 'leave.quiet')}: <strong id="leave-window">–</strong></p>
     </div>
     <div class="leave__cells" id="leave-cells"></div>

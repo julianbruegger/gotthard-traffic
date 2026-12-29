@@ -29,7 +29,9 @@ const sitemapRootSlash = {
 export default defineConfig({
   output: 'static',
   site: SITE,
-  trailingSlash: 'never',
+  // Language roots (/nl/) keep their slash while topics (/nl/pasen) omit it.
+  // Let dev and preview serve both. Apache, PHP and ROUTES enforce canonicals.
+  trailingSlash: 'ignore',
   compressHTML: true,
   build: {
     format: 'file',
@@ -37,7 +39,7 @@ export default defineConfig({
   integrations: [
     sitemap({
       // Emit <xhtml:link rel="alternate" hreflang="…"> pairs for every page so
-      // Google understands the German (root) and English (/en) versions are the
+      // Google understands the language versions are the
       // same content in two languages. The integration's own `i18n` option pairs
       // pages by identical path, which breaks for translated slugs
       // (/sperrungen ↔ /en/closures), so the alternates come from the route map

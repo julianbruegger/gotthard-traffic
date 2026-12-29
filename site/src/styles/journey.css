@@ -199,3 +199,12 @@ details[open] > summary .fold-arrow { transform: rotate(-90deg); }
   .trip-tool > summary h2 { font-size: 19px; }
   .planner td .icon { display: none; }
 }
+
+.plan-share { padding-block: 12px; border-top: 1px solid var(--md-outline-variant); }
+.plan-share__actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.plan-share button { min-height: 44px; padding-inline: 10px; gap: 6px; cursor: pointer; }
+.plan-share [hidden] { display: none; }
+.plan-share .section__note { margin: 6px 0 0; }
+#plan-message { font-weight: 600; color: var(--md-primary); font-size: 14px; }
+#plan-manual { width: 100%; font: inherit; padding: 8px; resize: vertical; }
+#arrival-planner { scroll-margin-top: 84px; }

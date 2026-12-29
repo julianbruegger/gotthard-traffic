@@ -9,7 +9,10 @@ final class I18n
     private static function load(): array
     {
         if (self::$translations === null) {
-            $path = __DIR__ . '/../translations.json';
+            // A checkout has the full Astro dictionary. The deployment bundle copies
+            // the same file beside index.php and does not contain the Astro source.
+            $source = __DIR__ . '/../../site/src/data/translations.json';
+            $path = is_file($source) ? $source : __DIR__ . '/../translations.json';
             $json = is_file($path) ? file_get_contents($path) : '{}';
             self::$translations = json_decode((string) $json, true) ?? [];
         }
@@ -24,6 +27,6 @@ final class I18n
 
     public static function isSupported(?string $lang): bool
     {
-        return $lang === 'de' || $lang === 'en';
+        return in_array($lang, ['de', 'en', 'nl', 'it'], true);
     }
 }

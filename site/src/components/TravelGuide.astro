@@ -1,0 +1,111 @@
+---
+import GuideLayout from './GuideLayout.astro';
+import PlannedClosureBanner from './PlannedClosureBanner.astro';
+import DiversionSection from './DiversionSection.astro';
+import PassCard from './PassCard.astro';
+import { loadHomeData } from '../lib/load-data';
+import { t } from '../lib/i18n';
+import { routePath } from '../lib/routes';
+import { planPath } from '../lib/share-plan';
+
+interface Props { lang: 'nl' | 'it'; guide: 'closures' | 'pass' | 'alternatives' | 'data' }
+const { lang, guide } = Astro.props;
+const { data } = loadHomeData();
+const texts = {
+  nl: {
+    closures: [
+      'Welke nacht hoort bij mijn rit?',
+      'Vertrek je ’s avonds en kom je na middernacht bij de tunnel, controleer dan ook de datum van de volgende dag. Alle tijden zijn lokale Zwitserse tijden. Een lege lijst betekent alleen dat we geen geplande afsluiting tonen.',
+      'Kan ik direct na de opening doorrijden?',
+      'Ook na de heropening kan er nog een wachtrij staan. Controleer de file aan jouw kant en houd rekening met extra tijd als je een veerboot moet halen.',
+      'Welke route kan ik vergelijken?',
+      'Bekijk de A13 via de San Bernardino. De bergpas is een aparte weg met een eigen status en wintersluiting.',
+    ],
+    pass: [
+      'Pas of tunnel?',
+      'De A2 loopt door de tunnel. De bergweg loopt over de pashoogte tussen Göschenen en Airolo. Een open tunnel zegt niets over de berijdbaarheid van de pas.',
+      'Wanneer eindigt de wintersluiting?',
+      'De openingsdatum hangt af van sneeuw en de toestand van de weg. De maanden in het overzicht geven alleen het gebruikelijke seizoen aan.',
+      'Loont de omweg bij file?',
+      'Vergelijk de extra rijtijd over de pas met de verwachte wachttijd bij aankomst. De reistijd over de pas kan variëren met het verkeer en het weer.',
+    ],
+    alternatives: [
+      'Vergelijk de hele rit',
+      'De A13 loopt via Chur en de San Bernardino naar Bellinzona. Vanaf Zürich is de omweg anders dan vanaf Luzern. Vergelijk de volledige route vanaf je vertrekpunt tot je bestemming.',
+      'Is een groen alternatief overal filevrij?',
+      'De vergelijking gebruikt de file voor de Gotthardtunnel en de gebruikelijke extra rijtijd. Files op de alternatieve route zijn niet meegerekend.',
+      'Waarom ontbreekt de Gotthardpas soms?',
+      'Bij wintersluiting of een onduidelijke status is de pas geen betrouwbare keuze. Controleer de actuele passtatus afzonderlijk.',
+    ],
+    data: [
+      'Metingen en prognose',
+      'De verkeersmeldingen komen van ASTRA via opentransportdata.swiss. De site vraagt elke minuut een update op. De tijd bij de meting geeft aan hoe recent de gegevens zijn. Ontbrekende metingen krijgen een streepje.',
+      'Welke kant is north in de API?',
+      'north is het noordportaal in Göschenen voor de rit naar Italië. south is het zuidportaal in Airolo voor de rit richting Luzern.',
+      'Is de prognose een meting?',
+      'Nee. Het model gebruikt onder meer eerdere meldingen, de weekdag en schoolvakanties. Incidenten kunnen de werkelijke wachttijd plotseling veranderen.',
+    ],
+  },
+  it: {
+    closures: [
+      'Quale notte riguarda il viaggio?',
+      'Se parti la sera e arrivi al portale dopo mezzanotte controlla anche la data successiva. Gli orari sono quelli svizzeri. Se l’elenco è vuoto, significa soltanto che non abbiamo chiusure programmate da mostrare.',
+      'Si passa subito dopo la riapertura?',
+      'Alla riapertura può rimanere una coda. Controlla il tuo portale e considera un margine se devi prendere un traghetto.',
+      'Quale itinerario posso confrontare?',
+      'Considera l’A13 via San Bernardino. Il passo del San Gottardo è una strada distinta con uno stato proprio e una chiusura invernale.',
+    ],
+    pass: [
+      'Passo o galleria?',
+      'La A2 attraversa la galleria. La strada del passo sale al valico tra Airolo e Göschenen. L’apertura della galleria non garantisce la percorribilità del passo.',
+      'Quando finisce la chiusura invernale?',
+      'La data dipende dalla neve e dalle condizioni stradali. I mesi nel grafico indicano la stagione di apertura abituale.',
+      'Conviene in caso di coda?',
+      'Confronta il tempo supplementare sul passo con l’attesa prevista al portale. Il tempo effettivo sul passo varia con il traffico e il meteo.',
+    ],
+    alternatives: [
+      'Confronta il tragitto completo',
+      'L’A13 collega Bellinzona a Coira via San Bernardino. Il tempo in più cambia se prosegui verso Zurigo invece che verso Lucerna. Confronta l’itinerario dalla partenza alla destinazione.',
+      'Un’alternativa più rapida è libera da code?',
+      'Il confronto usa la coda alla galleria del San Gottardo e il tempo aggiuntivo abituale. Non include le code presenti sul percorso alternativo.',
+      'Perché il passo a volte non è disponibile?',
+      'Durante la chiusura invernale o quando mancano informazioni il passo non è un’opzione affidabile. Verifica separatamente lo stato del valico.',
+    ],
+    data: [
+      'Misurazioni e previsioni',
+      'Le segnalazioni provengono dall’USTRA tramite opentransportdata.swiss. La pagina richiede un aggiornamento ogni minuto. L’ora della misura indica quanto è recente. Un trattino indica un dato mancante.',
+      'Che cosa significa north nelle API?',
+      'north indica il portale nord a Göschenen per chi va verso il Ticino. south indica il portale sud ad Airolo per chi va verso Lucerna.',
+      'La previsione è una misurazione?',
+      'No. Il modello considera anche dati storici, giorni della settimana e vacanze scolastiche. Gli incidenti possono cambiare rapidamente l’attesa effettiva.',
+    ],
+  },
+}[lang][guide];
+const [head, body, q1, a1, q2, a2] = texts;
+const faq = [{ q: q1, a: a1 }, { q: q2, a: a2 }];
+const description = t(lang, `meta.${guide}.description`);
+---
+<GuideLayout lang={lang} guide={guide} title={t(lang, `meta.${guide}.title`)} h1={t(lang, `guide.${guide}.link`)}
+  description={description} intro={description} faq={faq} live={guide !== 'data'}>
+  {guide === 'closures' && <PlannedClosureBanner slot="top" lang={lang} closures={data.tunnel.plannedClosures ?? []} />}
+  {guide === 'pass' && <PassCard slot="top" lang={lang} pass={data.pass} />}
+  {guide === 'alternatives' && <DiversionSection lang={lang} />}
+  <section class="section">
+    <h2 class="section__title">{head}</h2>
+    <p>{body}</p>
+    {guide === 'data' ? (
+      <ul>
+        <li><a href="https://opentransportdata.swiss/en/road-traffic/">ASTRA · DATEX II</a></li>
+        <li><a href="/api/gotthard.php">{t(lang, 'guide.liveNow')} (JSON)</a></li>
+        <li><a href="/api/history.php">{t(lang, 'trend.title')} (JSON)</a></li>
+      </ul>
+    ) : <div class="guides__back">
+      {(['north','south'] as const).map(portal => <a class="btn" href={planPath(lang, { portal, minutes: 60 })}>
+        {t(lang, 'plan.link')} · {portal === 'north' ? 'Göschenen' : 'Airolo'}
+      </a>)}
+      <a class="btn btn--text" href={routePath(guide === 'alternatives' ? 'pass' : 'alternatives', lang)}>
+        {t(lang, guide === 'alternatives' ? 'guide.pass.short' : 'guide.alternatives.short')}
+      </a>
+    </div>}
+  </section>
+</GuideLayout>

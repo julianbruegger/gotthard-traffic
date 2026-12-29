@@ -83,6 +83,9 @@ final class ForecastTable
             return '';
         }
         $week = array_slice($rows, $start, self::WEEK_DAYS);
+        if ($lang === 'it' || $lang === 'nl') {
+            return self::peakTable($week, $lang, $todayIso);
+        }
         $today = $week[0];
         $holiday = $today['holiday'] !== null ? ' (' . $today['holiday'][$lang] . ')' : '';
         $head = ($lang === 'de' ? 'Prognose heute, ' : 'Forecast today, ') . self::dayLabel($today['date'], $lang) . $holiday . ': ';
@@ -114,6 +117,9 @@ final class ForecastTable
         $in = array_slice($in, 0, self::MAX_RANGE_DAYS);
         if ($in === []) {
             return '';
+        }
+        if ($lang === 'it' || $lang === 'nl') {
+            return self::peakTable($in, $lang, $todayIso);
         }
         $span = self::dayLabel($in[0]['date'], $lang) . '–' . self::dayLabel($in[count($in) - 1]['date'], $lang);
         $busiest = self::busiestSentence($in, $lang, $lang === 'de' ? 'stärkster Tag' : 'busiest day');
@@ -150,7 +156,7 @@ final class ForecastTable
         }
         $h = $d['holiday'] ?? null;
         $holiday = is_array($h) && is_string($h['de'] ?? null) && is_string($h['en'] ?? null)
-            ? ['de' => $h['de'], 'en' => $h['en']]
+            ? array_filter($h, 'is_string')
             : null;
         return ['date' => $d['date'], 'north' => $north, 'south' => $south, 'holiday' => $holiday];
     }
@@ -165,7 +171,7 @@ final class ForecastTable
 
     private static function lang(string $lang): string
     {
-        return $lang === 'de' ? 'de' : 'en';
+        return I18n::isSupported($lang) ? $lang : 'en';
     }
 
     private static function esc(string $s): string
@@ -178,6 +184,10 @@ final class ForecastTable
     {
         [$y, $m, $d] = array_map('intval', explode('-', $iso));
         $dow = (int) (new DateTimeImmutable(sprintf('%04d-%02d-%02d', $y, $m, $d), new DateTimeZone('UTC')))->format('w');
+        if ($lang === 'it' || $lang === 'nl') {
+            $days = $lang === 'it' ? ['dom','lun','mar','mer','gio','ven','sab'] : ['zo','ma','di','wo','do','vr','za'];
+            return sprintf('%s %02d/%02d', $days[$dow], $d, $m);
+        }
         return $lang === 'de'
             ? sprintf('%s %02d.%02d.', self::DOW['de'][$dow], $d, $m)
             : sprintf('%s %d %s', self::DOW['en'][$dow], $d, self::MONTHS_EN[$m - 1]);
@@ -215,6 +225,10 @@ final class ForecastTable
 
     private static function cell(array $p, string $lang): string
     {
+        if ($lang === 'it' || $lang === 'nl') {
+            return self::quiet($p) ? '< 5 min' : '≈ ' . $p['peakMin'] . ' min'
+                . ($p['peakHour'] === null ? '' : ' · ' . sprintf('%02d:00', $p['peakHour']));
+        }
         if (self::quiet($p)) {
             return $lang === 'de'
                 ? 'kaum Stau (unter ' . self::QUIET_MIN . ' Min)'
@@ -242,19 +256,25 @@ final class ForecastTable
             . ($lang === 'de' ? ' (' . $name . ' ca. ' . $best['min'] . ' Min).' : ' (' . $name . ' approx. ' . $best['min'] . ' min).');
     }
 
+    private static function peakTable(array $rows, string $lang, string $todayIso): string
+    {
+        $caption = $lang === 'it' ? 'Attesa massima prevista · ora svizzera' : 'Verwachte piek per dag · Zwitserse tijd';
+        return '<div class="fc-ssr">' . self::table($rows, $lang, $todayIso, $caption) . '</div>';
+    }
+
     private static function table(array $rows, string $lang, string $todayIso, string $caption): string
     {
         $body = '';
         foreach ($rows as $r) {
-            $today = $r['date'] === $todayIso ? ($lang === 'de' ? 'Heute, ' : 'Today, ') : '';
-            $holiday = $r['holiday'] !== null ? ' <small>' . self::esc($r['holiday'][$lang]) . '</small>' : '';
+            $today = $r['date'] === $todayIso ? I18n::t($lang, 'forecast.today') . ', ' : '';
+            $holiday = isset($r['holiday'][$lang]) ? ' <small>' . self::esc($r['holiday'][$lang]) . '</small>' : '';
             $body .= '<tr><th scope="row"><time datetime="' . self::esc($r['date']) . '">' . $today
                 . self::esc(self::dayLabel($r['date'], $lang)) . '</time>' . $holiday . '</th>'
                 . '<td>' . self::esc(self::cell($r['north'], $lang)) . '</td><td>' . self::esc(self::cell($r['south'], $lang)) . '</td></tr>';
         }
         return '<div class="table-scroll fc-ssr__scroll"><table class="data-table fc-ssr__table">'
             . '<caption>' . self::esc($caption) . '</caption>'
-            . '<thead><tr><th scope="col">' . ($lang === 'de' ? 'Tag' : 'Day') . '</th><th scope="col">'
+            . '<thead><tr><th scope="col">' . ['de' => 'Tag', 'en' => 'Day', 'it' => 'Giorno', 'nl' => 'Dag'][$lang] . '</th><th scope="col">'
             . self::esc(self::dirName('north', $lang)) . '</th><th scope="col">' . self::esc(self::dirName('south', $lang)) . '</th></tr></thead>'
             . '<tbody>' . $body . '</tbody></table></div>';
     }

@@ -29,7 +29,7 @@ const lang = (() => {
   const attr = document.documentElement.dataset.lang;
   return isLang(attr) ? attr : DEFAULT_LANG;
 })();
-const locale = lang === 'de' ? 'de-CH' : 'en-GB';
+const locale = lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-GB' : lang;
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const esc = (s: string) =>
@@ -82,7 +82,7 @@ function renderHeatmap(id: string, grid: (number | null)[][]) {
 
 function durationLabel(hours: number): string {
   if (hours < 48) return `${num(hours, 0)} h`;
-  return `${fixed(hours / 24, 1)} ${lang === 'de' ? 'Tage' : 'days'} (${num(hours, 0)} h)`;
+  return `${fixed(hours / 24, 1)} ${lang === 'nl' ? 'dagen' : lang === 'it' ? 'giorni' : lang === 'de' ? 'Tage' : 'days'} (${num(hours, 0)} h)`;
 }
 
 function renderRecords(r: Stats['records']) {
@@ -127,13 +127,13 @@ function renderAsymmetry(rows: Stats['asymmetry']) {
     '</span><span style="--c:var(--c-south)">' + esc(t(lang, 'nerd.south')) + '</span></p>';
 }
 
-const REASON_LABELS: Record<string, { de: string; en: string }> = {
-  roadworks: { de: 'Bauarbeiten', en: 'Roadworks' },
-  special_transport: { de: 'Sondertransport', en: 'Special transport' },
-  breakdown: { de: 'Pannenfahrzeug', en: 'Broken-down vehicle' },
-  accident: { de: 'Unfall', en: 'Accident' },
-  fire: { de: 'Brand', en: 'Fire' },
-  unknown: { de: 'Unbekannt', en: 'Unknown' },
+const REASON_LABELS: Record<string, { de: string; en: string; nl: string; it: string }> = {
+  roadworks: { de: 'Bauarbeiten', en: 'Roadworks', nl: 'Wegwerkzaamheden', it: 'Lavori' },
+  special_transport: { de: 'Sondertransport', en: 'Special transport', nl: 'Bijzonder transport', it: 'Trasporto eccezionale' },
+  breakdown: { de: 'Pannenfahrzeug', en: 'Broken-down vehicle', nl: 'Voertuig met pech', it: 'Veicolo in panne' },
+  accident: { de: 'Unfall', en: 'Accident', nl: 'Ongeval', it: 'Incidente' },
+  fire: { de: 'Brand', en: 'Fire', nl: 'Brand', it: 'Incendio' },
+  unknown: { de: 'Unbekannt', en: 'Unknown', nl: 'Onbekend', it: 'Sconosciuto' },
 };
 
 function reasonLabel(r: { reason: string; key?: string }): string {

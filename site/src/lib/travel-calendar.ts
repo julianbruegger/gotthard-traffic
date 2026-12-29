@@ -1,3 +1,4 @@
+import type { Lang } from './i18n';
 import data from '../data/school-holidays.json';
 import { easterSundayIso, shiftIso } from './calendar-date';
 
@@ -94,20 +95,20 @@ function describe(iso: string) {
   const signals = schoolSignals(iso, dow);
   const ascension = easter >= 38 && easter <= 42;
   const pentecost = easter >= 47 && easter <= 50;
-  const label = isEaster ? ['Osterreiseverkehr', 'Easter travel']
-    : isMay && ascension ? ['1. Mai und Auffahrt', 'Labour Day and Ascension']
-    : isMay ? ['Tag der Arbeit (1. Mai)', 'Labour Day (1 May)']
-    : ascension ? ['Auffahrt', 'Ascension']
-    : pentecost ? ['Pfingsten', 'Pentecost']
-    : christmas ? ['Weihnachtsferien', 'Christmas holidays']
-    : iso.endsWith('-08-01') ? ['Nationalfeiertag CH', 'Swiss National Day']
-    : iso.endsWith('-08-15') ? ['Mariä Himmelfahrt', 'Assumption Day']
-    : signals.bridge >= .15 ? ['Brückentag', 'Bridge day']
-    : signals.publicOff >= .15 ? ['Feiertag', 'Public holiday'] : null;
-  const schoolLabel = signals.start > .15 ? ['Ferienbeginn', 'School break begins']
-    : signals.end > .15 ? ['Ferienende', 'School break ends'] : ['Schulferien', 'School holidays'];
-  const context = (lang: 'de' | 'en') => {
-    const i = lang === 'de' ? 0 : 1;
+  const label = isEaster ? ['Osterreiseverkehr', 'Easter travel', 'Paasverkeer', 'Traffico pasquale']
+    : isMay && ascension ? ['1. Mai und Auffahrt', 'Labour Day and Ascension', '1 mei en Hemelvaart', 'Primo maggio e Ascensione']
+    : isMay ? ['Tag der Arbeit (1. Mai)', 'Labour Day (1 May)', 'Dag van de Arbeid', 'Festa del lavoro']
+    : ascension ? ['Auffahrt', 'Ascension', 'Hemelvaart', 'Ascensione']
+    : pentecost ? ['Pfingsten', 'Pentecost', 'Pinksteren', 'Pentecoste']
+    : christmas ? ['Weihnachtsferien', 'Christmas holidays', 'Kerstvakantie', 'Vacanze natalizie']
+    : iso.endsWith('-08-01') ? ['Nationalfeiertag CH', 'Swiss National Day', 'Zwitserse nationale feestdag', 'Festa nazionale svizzera']
+    : iso.endsWith('-08-15') ? ['Mariä Himmelfahrt', 'Assumption Day', 'Maria-Tenhemelopneming', 'Ferragosto']
+    : signals.bridge >= .15 ? ['Brückentag', 'Bridge day', 'Brugdag', 'Ponte']
+    : signals.publicOff >= .15 ? ['Feiertag', 'Public holiday', 'Feestdag', 'Festivo'] : null;
+  const schoolLabel = signals.start > .15 ? ['Ferienbeginn', 'School break begins', 'Begin vakantie', 'Inizio vacanze']
+    : signals.end > .15 ? ['Ferienende', 'School break ends', 'Einde vakantie', 'Fine vacanze'] : ['Schulferien', 'School holidays', 'Schoolvakantie', 'Vacanze scolastiche'];
+  const context = (lang: Lang) => {
+    const i = { de: 0, en: 1, nl: 2, it: 3 }[lang];
     return [label?.[i], signals.schoolHoliday && !christmas ? schoolLabel[i] : null].filter(Boolean).join(' · ') || null;
   };
   const mayWeekday = isMay && mayDow > 0 && mayDow < 6;

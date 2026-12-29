@@ -7,9 +7,9 @@ interface Props {
 }
 const { lang } = Astro.props;
 const items = [
-  { icon: 'schedule', title: lang === 'de' ? 'Faustregel' : 'Rule of thumb', text: t(lang, 'info.ruleOfThumb') },
-  { icon: 'warning', title: lang === 'de' ? 'Stärkste Zeiten' : 'Busiest times', text: t(lang, 'info.worstTimes') },
-  { icon: 'split', title: lang === 'de' ? 'Alternativen' : 'Alternatives', text: t(lang, 'info.alternatives') },
+  { icon: 'schedule', title: t(lang, 'info.rule'), text: t(lang, 'info.ruleOfThumb') },
+  { icon: 'warning', title: t(lang, 'info.busy'), text: t(lang, 'info.worstTimes') },
+  { icon: 'split', title: t(lang, 'info.routes'), text: t(lang, 'info.alternatives') },
 ] as const;
 ---
 

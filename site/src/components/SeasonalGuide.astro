@@ -1,0 +1,88 @@
+---
+import GuideLayout from './GuideLayout.astro';
+import ForecastRange from './ForecastRange.astro';
+import { easterSundayIso, shiftIso } from '../lib/calendar-date';
+import { swissIsoDate } from '../lib/swiss-time';
+import { t, type Lang } from '../lib/i18n';
+import { planPath } from '../lib/share-plan';
+
+interface Props { lang: Lang; guide: 'summer' | 'spring' | 'christmas' | 'easter' }
+const { lang, guide } = Astro.props;
+const today = swissIsoDate(new Date());
+function periods(year: number) {
+  const easter = easterSundayIso(year);
+  if (guide === 'summer') return [
+    { name: t(lang, 'period.july'), from: year + '-07-01', to: year + '-07-31' },
+    { name: t(lang, 'period.august'), from: year + '-08-01', to: year + '-08-31' },
+  ];
+  if (guide === 'spring') return [
+    { name: t(lang, 'period.asc'), from: shiftIso(easter, 38), to: shiftIso(easter, 43) },
+    { name: t(lang, 'period.whit'), from: shiftIso(easter, 46), to: shiftIso(easter, 51) },
+  ];
+  if (guide === 'easter') return [
+    { name: t(lang, 'guide.easter.short'), from: shiftIso(easter, -4), to: shiftIso(easter, 8) },
+  ];
+  return [{ name: t(lang, 'guide.christmas.short'), from: year + '-12-22', to: (year + 1) + '-01-06' }];
+}
+let year = Number(today.slice(0, 4));
+if (guide === 'christmas' && today.slice(5) <= '01-06') year--;
+if (periods(year).every(p => p.to < today)) year++;
+const sections = periods(year).filter(p => p.to >= today);
+const season = guide === 'christmas' ? year + '/' + (year + 1) : String(year);
+const title = t(lang, `guide.${guide}.link`) + ' ' + season;
+const copy = {
+  de: {
+    summer: 'Im Juli lohnt sich der Blick auf die Südfahrt bei Göschenen. Im August wird auch die Rückfahrt ab Airolo wichtig. Vergleiche deinen Reisetag mit dem Vortag und dem Folgetag.',
+    spring: 'Für Auffahrt beginnt der Vergleich am Mittwoch vor dem Feiertag. Für Pfingsten siehst du den Freitag bis Dienstag, inklusive Rückreise am Pfingstmontag.',
+    q: 'Wie lese ich die Uhrzeit neben der Wartezeit?',
+    a: 'Sie gibt die Stunde der erwarteten Tagesspitze am jeweiligen Portal an. Für deine persönliche Planung zählt die Ankunft am Portal. Die Fahrzeit bis dort kommt zur Abfahrtszeit hinzu.',
+    dir: 'Welche Spalte gilt für die Heimfahrt aus Italien?',
+    answer: 'Richtung Norden zeigt die Wartezeit in Airolo. Richtung Süden gilt für die Fahrt ab Göschenen ins Tessin.',
+  },
+  en: {
+    summer: 'Compare July departures through Göschenen and August returns through Airolo. Check the day before and after your preferred travel date in the same direction.',
+    spring: 'Compare Ascension departures from Wednesday with the Friday before Pentecost. For the return from Italy, check the northbound column for both holiday weekends.',
+    q: 'What does the time next to the wait mean?',
+    a: 'It is the estimated hour of peak waiting at that entrance. Add the drive to the portal to your departure time to see whether you may reach it near the peak.',
+    dir: 'Which column covers the return from Italy?',
+    answer: 'Use northbound for Airolo, towards Lucerne. Southbound shows the queue at Göschenen towards Ticino.',
+  },
+  nl: {
+    summer: 'Vergelijk de heenreis naar Italië in juli en de terugreis via Airolo in augustus. Bekijk ook de dag voor en na je geplande vertrek.',
+    spring: 'Vergelijk de woensdag voor Hemelvaart met de vrijdag voor Pinksteren. Controleer voor de terugreis op tweede pinksterdag de kolom richting noorden.',
+    easter: 'Vergelijk de dagen voor Pasen bij Göschenen en de terugreis bij Airolo vanaf tweede paasdag. Let op de aankomsttijd bij de tunnel.',
+    christmas: 'Bekijk beide feestweken, inclusief de terugreis in januari. Controleer ook de wintersluiting op de aparte pagina over de Gotthardpas.',
+    q: 'Wat betekent het tijdstip naast de wachttijd?',
+    a: 'Dit is het geschatte piekuur bij de tunnelingang. Tel voor je eigen aankomsttijd de rit naar de tunnel op bij je vertrektijd.',
+    dir: 'Welke kolom geldt voor de terugreis naar Nederland?',
+    answer: 'Neem richting noorden bij Airolo. Op de heenweg naar Italië geldt richting zuiden bij Göschenen.',
+  },
+  it: {
+    summer: 'Confronta i viaggi di luglio verso sud da Göschenen e i rientri di agosto da Airolo. Guarda anche il giorno prima e quello dopo la partenza prevista.',
+    spring: 'Confronta il mercoledì prima dell’Ascensione e il venerdì prima di Pentecoste. Per i rientri dal Ticino controlla la colonna verso nord.',
+    easter: 'Confronta i giorni prima di Pasqua a Göschenen con i rientri da Airolo a partire da Pasquetta. Conta l’ora di arrivo al portale.',
+    christmas: 'Confronta il periodo natalizio e i rientri di gennaio. Verifica separatamente la chiusura invernale sulla pagina del passo del San Gottardo.',
+    q: 'Che cosa indica l’ora accanto all’attesa?',
+    a: 'Indica l’ora del picco previsto al portale. Aggiungi alla partenza il tempo per arrivare alla galleria e confrontalo con l’ora del picco.',
+    dir: 'Quale colonna riguarda il viaggio dal Ticino a Lucerna?',
+    answer: 'Guarda la colonna verso nord per Airolo. Quella verso sud riguarda la coda a Göschenen.',
+  },
+}[lang];
+const intro = copy[guide] ?? t(lang, `guide.${guide}.blurb`);
+const faq = [{ q: copy.q, a: copy.a }, { q: copy.dir, a: copy.answer }];
+---
+<GuideLayout lang={lang} guide={guide} title={title} h1={title} description={intro} intro={intro} faq={faq}>
+  <p class="section__note">{t(lang, 'period.caution')}</p>
+  <nav class="guides__back" aria-label={t(lang, 'period.year')}>
+    {sections.map(p => <a class="btn btn--text" href={'#p-' + p.from}>{p.name}</a>)}
+    {(['north','south'] as const).map(portal => <a class="btn" href={planPath(lang, { portal, minutes: 60 })}>
+      {t(lang, 'plan.link')} · {portal === 'north' ? 'Göschenen' : 'Airolo'}
+    </a>)}
+  </nav>
+  {sections.map(p => (
+    <section class="section" id={'p-' + p.from}>
+      <h2 class="section__title">{p.name} {season}</h2>
+      <ForecastRange lang={lang} from={p.from} to={p.to} />
+    </section>
+  ))}
+</GuideLayout>

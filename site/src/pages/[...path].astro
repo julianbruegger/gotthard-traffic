@@ -1,0 +1,49 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import HomeContent from '../components/HomeContent.astro';
+import ForecastsContent from '../components/ForecastsContent.astro';
+import StatsContent from '../components/StatsContent.astro';
+import NerdContent from '../components/NerdContent.astro';
+import PortalGuide from '../components/PortalGuide.astro';
+import SeasonalGuide from '../components/SeasonalGuide.astro';
+import TravelGuide from '../components/TravelGuide.astro';
+import { t, type Lang } from '../lib/i18n';
+import { ROUTES, alternates, type RouteKey } from '../lib/routes';
+import { loadHomeData } from '../lib/load-data';
+
+// The original German and English pages have their own Astro entry points.
+export function getStaticPaths() {
+  return (Object.keys(ROUTES) as RouteKey[]).flatMap(key =>
+    alternates(key).filter(([lang]) => lang === 'nl' || lang === 'it'
+      || ['north', 'south', 'summer', 'spring'].includes(key))
+    .map(([lang, url]) => ({ params: { path: url.replace(/^\/|\/$/g, '') }, props: { lang, page: key } }))
+  );
+}
+interface Props { lang: Lang; page: RouteKey }
+const { lang, page } = Astro.props;
+const home = page === 'home' ? loadHomeData() : null;
+const section = page === 'forecasts' || page === 'statistics' || page === 'nerd' ? page : null;
+---
+{home ? (
+  <Layout lang={lang} updatedIso={home.data.updated}>
+    <Header lang={lang} />
+    <HomeContent lang={lang} {...home} />
+    <Footer lang={lang} dataSource={home.data.source} />
+  </Layout>
+) : section ? (
+  <Layout lang={lang} title={t(lang, `meta.${section}.title`)} description={t(lang, `meta.${section}.description`)} schema="webpage">
+    <Header lang={lang} currentPage={section} />
+    {section === 'forecasts' ? <ForecastsContent lang={lang} />
+      : section === 'statistics' ? <StatsContent lang={lang} />
+      : <main id="main"><NerdContent lang={lang} /></main>}
+    <Footer lang={lang} dataSource={section === 'statistics' ? 'TCS' : 'ASTRA'} />
+  </Layout>
+) : page === 'north' || page === 'south' ? (
+  <PortalGuide lang={lang} side={page} />
+) : page === 'summer' || page === 'spring' || page === 'easter' || page === 'christmas' ? (
+  <SeasonalGuide lang={lang} guide={page} />
+) : (lang === 'nl' || lang === 'it') && (page === 'closures' || page === 'pass' || page === 'alternatives' || page === 'data') ? (
+  <TravelGuide lang={lang} guide={page} />
+) : null}

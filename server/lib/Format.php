@@ -9,16 +9,16 @@ final class Format
 {
     /** DATEX "Ursache" values seen on Gotthard closures → friendly label. */
     private const CLOSURE_CAUSE = [
-        'ausnahmetransport' => ['de' => 'Sondertransport', 'en' => 'Special transport'],
-        'sondertransport'   => ['de' => 'Sondertransport', 'en' => 'Special transport'],
-        'pannenfahrzeug'    => ['de' => 'Pannenfahrzeug', 'en' => 'Broken-down vehicle'],
-        'unfall'            => ['de' => 'Unfall', 'en' => 'Accident'],
-        'brand'             => ['de' => 'Brand', 'en' => 'Fire'],
-        'wartung'           => ['de' => 'Wartungsarbeiten', 'en' => 'Maintenance'],
-        'unterhalt'         => ['de' => 'Unterhaltsarbeiten', 'en' => 'Maintenance'],
-        'unterhaltsarbeiten' => ['de' => 'Unterhaltsarbeiten', 'en' => 'Maintenance'],
-        'bauarbeiten'       => ['de' => 'Bauarbeiten', 'en' => 'Roadworks'],
-        'baustelle'         => ['de' => 'Bauarbeiten', 'en' => 'Roadworks'],
+        'ausnahmetransport' => ['de' => 'Sondertransport', 'en' => 'Special transport', 'nl' => 'Bijzonder transport', 'it' => 'Trasporto eccezionale'],
+        'sondertransport'   => ['de' => 'Sondertransport', 'en' => 'Special transport', 'nl' => 'Bijzonder transport', 'it' => 'Trasporto eccezionale'],
+        'pannenfahrzeug'    => ['de' => 'Pannenfahrzeug', 'en' => 'Broken-down vehicle', 'nl' => 'Voertuig met pech', 'it' => 'Veicolo in panne'],
+        'unfall'            => ['de' => 'Unfall', 'en' => 'Accident', 'nl' => 'Ongeval', 'it' => 'Incidente'],
+        'brand'             => ['de' => 'Brand', 'en' => 'Fire', 'nl' => 'Brand', 'it' => 'Incendio'],
+        'wartung'           => ['de' => 'Wartungsarbeiten', 'en' => 'Maintenance', 'nl' => 'Onderhoud', 'it' => 'Manutenzione'],
+        'unterhalt'         => ['de' => 'Unterhaltsarbeiten', 'en' => 'Maintenance', 'nl' => 'Onderhoud', 'it' => 'Manutenzione'],
+        'unterhaltsarbeiten' => ['de' => 'Unterhaltsarbeiten', 'en' => 'Maintenance', 'nl' => 'Onderhoud', 'it' => 'Manutenzione'],
+        'bauarbeiten'       => ['de' => 'Bauarbeiten', 'en' => 'Roadworks', 'nl' => 'Wegwerkzaamheden', 'it' => 'Lavori'],
+        'baustelle'         => ['de' => 'Bauarbeiten', 'en' => 'Roadworks', 'nl' => 'Wegwerkzaamheden', 'it' => 'Lavori'],
     ];
 
     public static function closureCauseLabel(?string $cause, string $lang): ?string
@@ -39,7 +39,7 @@ final class Format
             return I18n::t($lang, 'portal.noQueue');
         }
         // Mirrors toLocaleString with exactly 1 fraction digit (de-CH / en-CH both use ' and .).
-        return number_format($km, 1, '.', "'") . ' km';
+        return number_format($km, 1, in_array($lang, ['nl', 'it'], true) ? ',' : '.', "'") . ' km';
     }
 
     public static function minutes(?int $min, string $lang): string
@@ -132,6 +132,9 @@ final class Format
         }
         $date = $date->setTimezone(new DateTimeZone('Europe/Zurich'));
         // Same as Intl dateStyle:medium / timeStyle:short for de-CH / en-CH.
+        if ($lang === 'it' || $lang === 'nl') {
+            return $date->format('d/m/Y, H:i');
+        }
         return $lang === 'de' ? $date->format('d.m.Y, H:i') : $date->format('j M Y, H:i');
     }
 
@@ -148,6 +151,12 @@ final class Format
         }
         if ($lang === 'de') {
             return $startsToday ? 'Tunnelsperrung heute' : 'Geplante Tunnelsperrung';
+        }
+        if ($lang === 'it') {
+            return $startsToday ? 'Chiusura della galleria oggi' : 'Chiusura programmata della galleria';
+        }
+        if ($lang === 'nl') {
+            return $startsToday ? 'Tunnelafsluiting vandaag' : 'Geplande tunnelafsluiting';
         }
         return $startsToday ? 'Tunnel closure today' : 'Planned tunnel closure';
     }
@@ -345,6 +354,23 @@ final class Format
         $status = (string) ($tunnel['status'] ?? 'unknown');
 
         $stamp = self::parseSwiss($data['updated'] ?? null) !== null ? self::updated($data['updated'], $lang) : null;
+        if ($lang === 'it' || $lang === 'nl') {
+            $parts = [I18n::t($lang, 'plan.tunnel'), $stamp, self::statusLabel($status, $lang)];
+            if ($status !== 'closed' && $status !== 'unknown') {
+                foreach (['Göschenen' => $north, 'Airolo' => $south] as $place => $portal) {
+                    $km = isset($portal['queueKm']) ? (float) $portal['queueKm'] : null;
+                    $wait = isset($portal['waitMinutes']) ? (int) $portal['waitMinutes'] : null;
+                    $parts[] = $place . ' ' . self::queue($km, $lang) . ' / ' . self::wait($km, $wait, $lang);
+                }
+            }
+            $parts[] = I18n::t($lang, 'guide.pass.short') . ' · ' . self::passStatusLabel($data['pass']['status'] ?? 'unknown', $lang);
+            $next = self::nextClosure($tunnel['plannedClosures'] ?? [], $now);
+            if ($next) {
+                $parts[] = I18n::t($lang, 'guide.closures.short') . ' · ' . $next['from']->format('d/m/Y, H:i')
+                    . ($next['to'] ? ' – ' . $next['to']->format('d/m/Y, H:i') : '');
+            }
+            return implode(' · ', array_filter($parts));
+        }
         $head = $de
             ? 'Gotthard-Strassentunnel' . ($stamp !== null ? ", {$stamp} Uhr" : '') . ': '
             : 'Gotthard road tunnel' . ($stamp !== null ? ", {$stamp}" : '') . ': ';
@@ -389,6 +415,9 @@ final class Format
     public static function staleSummary(array $data, string $lang, ?DateTimeImmutable $now = null): string
     {
         $de = $lang === 'de';
+        if ($lang === 'nl' || $lang === 'it') {
+            return I18n::t($lang, 'hero.staleSummary');
+        }
         $f = self::freshness($data['updated'] ?? null, $now);
         if ($f['ageMin'] === null) {
             return $de

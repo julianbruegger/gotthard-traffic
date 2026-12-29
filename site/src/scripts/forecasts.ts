@@ -11,10 +11,10 @@ const lang = (() => {
   const attr = document.documentElement.dataset.lang;
   return isLang(attr) ? attr : DEFAULT_LANG;
 })();
-const L = (de: string, en: string) => (lang === 'de' ? de : en);
+const L = (de: string, en: string, nl: string, it: string) => ({ de, en, nl, it })[lang];
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const hhmm = (m: number) => `${pad2(Math.floor(m / 60) % 24)}:${pad2(m % 60)}`;
-const unit = L('Min', 'min');
+const unit = L('Min', 'min', 'min', 'min');
 type Dir = 'north' | 'south';
 
 // ─── Day profile ──────────────────────────────────────────────────────────────
@@ -34,7 +34,7 @@ function renderDayChips() {
   const now = new Date();
   el.innerHTML = Array.from({ length: 7 }, (_, i) => {
     const d = generateForecast(swissDayAtOffset(now, i), lang, 1)[0];
-    const label = i === 0 ? L('Heute', 'Today') : `${d.dayLabel} ${d.dateLabel}`;
+    const label = i === 0 ? L('Heute', 'Today', 'Vandaag', 'Oggi') : `${d.dayLabel} ${d.dateLabel}`;
     return `<button type="button" class="filter-chip" data-offset="${i}" aria-pressed="${i === dayOffset}">${iconSvg('check', 18, 'icon seg__check')}${label}</button>`;
   }).join('');
   el.addEventListener('click', (e) => {
@@ -80,7 +80,7 @@ function drawPanel(dir: Dir) {
   const label = document.getElementById(`dp-${dir}-peak`);
   if (label) {
     if (peak[key] > 0) {
-      label.textContent = `${L('Spitze', 'Peak')} ${hhmm(peak.minuteOfDay)} · ${peak[key]} ${unit}`;
+      label.textContent = `${L('Spitze', 'Peak', 'Piek', 'Picco')} ${hhmm(peak.minuteOfDay)} · ${peak[key]} ${unit}`;
       label.style.left = `${((px / W) * 100).toFixed(2)}%`;
       label.style.top = `${(((py - 28) / H) * 100).toFixed(2)}%`;
       label.style.transform = `translateX(${peak.minuteOfDay > 1200 ? '-100%' : peak.minuteOfDay < 180 ? '0' : '-50%'})`;
@@ -90,7 +90,7 @@ function drawPanel(dir: Dir) {
     }
   }
   svg.setAttribute('aria-label', `${t(lang, dir === 'north' ? 'dir.south' : 'dir.north')}, ${curve.fullDayLabel} ${curve.dateLabel}: ${
-    peak[key] > 0 ? `${L('Spitze', 'peak')} ${peak[key]} ${unit} ${L('um', 'at')} ${hhmm(peak.minuteOfDay)}` : L('kaum Stau erwartet', 'little congestion expected')}`);
+    peak[key] > 0 ? `${L('Spitze', 'peak', 'piek', 'picco')} ${peak[key]} ${unit} ${L('um', 'at', 'om', 'alle')} ${hhmm(peak.minuteOfDay)}` : L('kaum Stau erwartet', 'little congestion expected', 'weinig file verwacht', 'poche code previste')}`);
 }
 
 function setReadout(minute: number | null) {
@@ -98,7 +98,7 @@ function setReadout(minute: number | null) {
   const m = minute ?? 12 * 60;
   const p = curve.points[Math.round(m / 10)];
   const fmt = (v: number, hi: number) => (hi > v + 1 ? `${v}–${hi} ${unit}` : `${v} ${unit}`);
-  document.getElementById('dp-time')!.textContent = minute === null ? `${L('Mittag', 'Noon')} · 12:00` : hhmm(p.minuteOfDay);
+  document.getElementById('dp-time')!.textContent = minute === null ? `${L('Mittag', 'Noon', 'Middag', 'Mezzogiorno')} · 12:00` : hhmm(p.minuteOfDay);
   document.getElementById('dp-north-val')!.textContent = fmt(p.northWait, p.northWaitHigh);
   document.getElementById('dp-south-val')!.textContent = fmt(p.southWait, p.southWaitHigh);
   document.querySelectorAll<SVGGElement>('.dp-hover').forEach((g) => {
@@ -162,8 +162,8 @@ const LEVEL_TEXT: Record<TrafficLevel, string> = {
 };
 let calDir: Dir = 'north';
 let calStart = 0; // months from the current month
-const monthFmt = new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const dowHead = lang === 'de' ? ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] : ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const monthFmt = new Intl.DateTimeFormat(lang === 'de' ? 'de-CH' : lang === 'en' ? 'en-GB' : lang, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const dowHead = lang === 'nl' ? ['ma','di','wo','do','vr','za','zo'] : lang === 'it' ? ['lu','ma','me','gi','ve','sa','do'] : lang === 'de' ? ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] : ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
 function renderCalendar() {
   const el = document.getElementById('cal-months');
@@ -188,7 +188,7 @@ function renderCalendar() {
     const cells = forecast.map((d, i) => {
       const lv = LEVELS[Math.max(...d.hours.map((h) => LEVELS.indexOf(h[levelKey])))];
       const peak = Math.max(...d.hours.map((h) => h[idxKey]));
-      const title = `${d.fullDayLabel} ${d.dateLabel}: ${LEVEL_TEXT[lv]} · ${L('Spitze', 'peak')} ${peak.toFixed(1)} km${d.context ? ` · ${d.context}` : ''} · ${confidenceLabel(d.confidence, lang)}`;
+      const title = `${d.fullDayLabel} ${d.dateLabel}: ${LEVEL_TEXT[lv]} · ${L('Spitze', 'peak', 'piek', 'picco')} ${peak.toFixed(1)} km${d.context ? ` · ${d.context}` : ''} · ${confidenceLabel(d.confidence, lang)}`;
       return `<div class="cal-day" data-level="${lv}"${d.isoDate === today ? ' data-today=""' : ''}${d.context ? ' data-holiday=""' : ''} title="${title}" aria-label="${title}" role="img">${i + 1}<i></i></div>`;
     }).join('');
     return `<div class="cal-month"><h3>${name}</h3><div class="cal-grid">${dowHead.map((d) => `<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}${'<span></span>'.repeat(offset)}${cells}</div></div>`;

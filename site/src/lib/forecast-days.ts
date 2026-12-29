@@ -1,3 +1,4 @@
+import { travelDay } from './travel-calendar';
 // Per-day forecast summaries (expected peak wait per direction) and their
 // crawler-readable HTML rendering.
 //
@@ -22,7 +23,7 @@ import { generateDayCurve, swissDayInfo, type DayCurve } from './forecast';
 import { t, type Lang } from './i18n';
 
 /** Days covered by forecast-days.json (long enough to reach the next Easter from November). */
-export const FORECAST_DAYS = 180;
+export const FORECAST_DAYS = 400;
 /** Expected peak below this (minutes) counts as "no relevant queue" (same as the forecasts page). */
 export const QUIET_PEAK_MIN = 5;
 /** Days in the week table: today plus the next 7. */
@@ -43,7 +44,7 @@ export interface ForecastDayRow {
   south: ForecastDirPeak;
   schoolHoliday: boolean;
   confidence: DayCurve['confidence'];
-  holiday: { de: string; en: string } | null;
+  holiday: Record<Lang, string> | null;
 }
 
 function dirPeak(curve: DayCurve, dir: 'north' | 'south'): ForecastDirPeak {
@@ -64,14 +65,14 @@ function dirPeak(curve: DayCurve, dir: 'north' | 'south'): ForecastDirPeak {
 /** Forecast summary for the Swiss-local day containing `day`. */
 export function forecastDaySummary(day: Date): ForecastDayRow {
   const de = generateDayCurve(day, 'de');
-  const en = generateDayCurve(day, 'en');
+  const info = travelDay(de.isoDate);
   return {
     date: de.isoDate,
     north: dirPeak(de, 'north'),
     south: dirPeak(de, 'south'),
     schoolHoliday: de.schoolHoliday,
     confidence: de.confidence,
-    holiday: de.context && en.context ? { de: de.context, en: en.context } : null,
+    holiday: de.context ? { de: de.context, en: info.context('en')!, nl: info.context('nl')!, it: info.context('it')! } : null,
   };
 }
 
@@ -92,7 +93,7 @@ export function renderForecastWeek(lang: Lang, now = new Date()): ForecastDayRow
 
 // ─── HTML (mirrors server/lib/ForecastTable.php) ─────────────────────────────
 
-const DOW = { de: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] } as const;
+const DOW = { it: ['dom','lun','mar','mer','gio','ven','sab'], nl: ['zo','ma','di','wo','do','vr','za'], de: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] } as const;
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 const esc = (s: string) =>
@@ -102,6 +103,7 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 function dayLabel(iso: string, lang: Lang): string {
   const [y, m, d] = iso.split('-').map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  if (lang === 'nl' || lang === 'it') return DOW[lang][dow] + ' ' + pad2(d) + '/' + pad2(m);
   return lang === 'de' ? `${DOW.de[dow]} ${pad2(d)}.${pad2(m)}.` : `${DOW.en[dow]} ${d} ${MONTHS_EN[m - 1]}`;
 }
 
@@ -121,6 +123,8 @@ function dirSentence(dir: 'north' | 'south', p: ForecastDirPeak, lang: Lang): st
 }
 
 function cell(p: ForecastDirPeak, lang: Lang): string {
+  if (lang === 'it' || lang === 'nl') return quiet(p) ? '< 5 min' : '≈ ' + p.peakMin + ' min'
+    + (p.peakHour === null ? '' : ' · ' + hourLabel(p.peakHour, lang));
   if (quiet(p)) return lang === 'de' ? `kaum Stau (unter ${QUIET_PEAK_MIN} Min)` : `little or none (under ${QUIET_PEAK_MIN} min)`;
   const at = p.peakHour === null ? '' : ` · ${hourLabel(p.peakHour, lang)}`;
   return lang === 'de' ? `ca. ${p.peakMin} Min${at}` : `approx. ${p.peakMin} min${at}`;
@@ -142,10 +146,10 @@ function busiestSentence(rows: ForecastDayRow[], lang: Lang, prefix: string): st
 }
 
 function table(rows: ForecastDayRow[], lang: Lang, todayIso: string, caption: string): string {
-  const L = (de: string, en: string) => (lang === 'de' ? de : en);
+
   const body = rows
     .map((r) => {
-      const today = r.date === todayIso ? `${L('Heute', 'Today')}, ` : '';
+      const today = r.date === todayIso ? `${t(lang, 'forecast.today')}, ` : '';
       const holiday = r.holiday ? ` <small>${esc(r.holiday[lang])}</small>` : '';
       return `<tr><th scope="row"><time datetime="${esc(r.date)}">${today}${esc(dayLabel(r.date, lang))}</time>${holiday}</th>`
         + `<td>${esc(cell(r.north, lang))}</td><td>${esc(cell(r.south, lang))}</td></tr>`;
@@ -153,8 +157,13 @@ function table(rows: ForecastDayRow[], lang: Lang, todayIso: string, caption: st
     .join('');
   return `<div class="table-scroll fc-ssr__scroll"><table class="data-table fc-ssr__table">`
     + `<caption>${esc(caption)}</caption>`
-    + `<thead><tr><th scope="col">${L('Tag', 'Day')}</th><th scope="col">${esc(dirName('north', lang))}</th><th scope="col">${esc(dirName('south', lang))}</th></tr></thead>`
+    + `<thead><tr><th scope="col">${{ de: 'Tag', en: 'Day', it: 'Giorno', nl: 'Dag' }[lang]}</th><th scope="col">${esc(dirName('north', lang))}</th><th scope="col">${esc(dirName('south', lang))}</th></tr></thead>`
     + `<tbody>${body}</tbody></table></div>`;
+}
+
+function peakTable(rows: ForecastDayRow[], lang: 'nl' | 'it', todayIso: string) {
+  const caption = lang === 'it' ? 'Attesa massima prevista · ora svizzera' : 'Verwachte piek per dag · Zwitserse tijd';
+  return '<div class="fc-ssr">' + table(rows, lang, todayIso, caption) + '</div>';
 }
 
 const CAPTION_DIRS = {
@@ -167,6 +176,7 @@ export function forecastWeekHtml(rows: ForecastDayRow[], lang: Lang, todayIso: s
   const start = rows.findIndex((r) => r.date === todayIso);
   if (start < 0) return '';
   const week = rows.slice(start, start + WEEK_TABLE_DAYS);
+  if (lang === 'nl' || lang === 'it') return peakTable(week, lang, todayIso);
   const today = week[0];
   const head = lang === 'de'
     ? `Prognose heute, ${dayLabel(today.date, lang)}${today.holiday ? ` (${today.holiday.de})` : ''}: `
@@ -190,6 +200,7 @@ export function forecastRangeHtml(rows: ForecastDayRow[], lang: Lang, todayIso: 
   const lo = from < todayIso ? todayIso : from;
   const inRange = rows.filter((r) => r.date >= lo && r.date <= to).slice(0, MAX_RANGE_DAYS);
   if (inRange.length === 0) return '';
+  if (lang === 'nl' || lang === 'it') return peakTable(inRange, lang, todayIso);
   const span = `${dayLabel(inRange[0].date, lang)}–${dayLabel(inRange[inRange.length - 1].date, lang)}`;
   const busiest = busiestSentence(inRange, lang, lang === 'de' ? 'stärkster Tag' : 'busiest day');
   const lead = (lang === 'de' ? `Prognose ${span}` : `Forecast ${span}`)

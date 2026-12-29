@@ -51,7 +51,6 @@ export function renderJourney(lang: Lang, side: Direction, snapshot: GotthardDat
   if (!tool) return;
   const now = new Date();
   const data = snapshot && dataFreshness(snapshot.updated, now).level === 'fresh' ? snapshot : null;
-  const de = lang === 'de';
   const town = side === 'north' ? 'Göschenen' : 'Airolo';
   const unit = t(lang, 'portal.minutes');
   const minutes = (n: number) => `${n} ${unit}`;
@@ -59,8 +58,8 @@ export function renderJourney(lang: Lang, side: Direction, snapshot: GotthardDat
   const comparison = suggestDiversions(data, lang, side, now);
 
   function delta(diff: number) {
-    if (!diff) return de ? 'Etwa gleich lang' : 'About the same';
-    const label = diff < 0 ? (de ? 'weniger' : 'less') : (de ? 'mehr' : 'more');
+    if (!diff) return t(lang, 'plan.equal');
+    const label = diff < 0 ? (t(lang, 'nerd.weather.neg')) : (t(lang, 'nerd.weather.pos'));
     return `~${minutes(Math.abs(diff))} ${label}`;
   }
 
@@ -79,7 +78,7 @@ export function renderJourney(lang: Lang, side: Direction, snapshot: GotthardDat
 
   const missing = comparison.wait === null && !closed;
   text('diversion-lead', missing
-    ? de ? 'Keine aktuelle Wartezeit. Nur typische Umwegzeiten.' : 'No live wait available. Showing typical detours only.'
+    ? t(lang, 'plan.missing')
     : closed ? t(lang, 'trend.closedLabel') : '');
   const scale = Math.max(comparison.wait ?? 0, ...comparison.routes.map(r => r.extraMinutes));
   // Only localised labels and numeric values enter the rows, never feed text.
@@ -89,13 +88,13 @@ export function renderJourney(lang: Lang, side: Direction, snapshot: GotthardDat
       <p>${note}</p>
       ${duration === null ? '' : `<div class="route-line__track" aria-hidden="true"><div style="width:${duration / scale * 100}%"></div></div>`}
     </li>`;
-  const tunnel = comparison.wait === null || !data?.updated ? '' : row(de ? 'Gotthardtunnel' : 'Gotthard tunnel',
+  const tunnel = comparison.wait === null || !data?.updated ? '' : row(t(lang, 'plan.tunnel'),
     '+' + minutes(comparison.wait), `${town} · ${fmtTime(new Date(data.updated))}`, comparison.wait, 'route-line--tunnel');
   const alternatives = comparison.routes.map(r => {
     const typical = '+' + minutes(r.extraMinutes);
     const label = r.id === 'gotthard-pass' ? t(lang, 'guide.pass.short') : r.name;
     if (!r.available) return row(label, '', r.note ?? t(lang, 'pass.unknown'), null, 'route-line--off');
-    const note = de ? 'Üblicher Umweg' : 'Typical detour';
+    const note = t(lang, 'plan.detour');
     const pass = r.id === 'gotthard-pass' ? ' · ' + t(lang, 'pass.open') : '';
     return row(label, r.difference === null ? typical : delta(r.difference),
       note + (r.difference === null ? '' : ' ' + typical) + pass, r.extraMinutes, r.recommended ? 'route-line--faster' : '');
@@ -103,13 +102,12 @@ export function renderJourney(lang: Lang, side: Direction, snapshot: GotthardDat
   byId('diversion-list')!.innerHTML = tunnel + alternatives.join('');
   if (!home) return;
   const best = comparison.routes.find(r => r.recommended);
-  text('journey-alt', best ? best.name : (de ? 'Routen vergleichen' : 'Compare routes'));
+  text('journey-alt', best ? best.name : (t(lang, 'plan.compare')));
   text('journey-delta', best?.difference != null ? delta(best.difference) : '');
   renderPlanner(lang, side, now, data, town);
 }
 
 function renderPlanner(lang: Lang, side: Direction, now: Date, data: GotthardData | null, town: string) {
-  const de = lang === 'de';
   const today = swissIsoDate(now);
   const closed = data?.tunnel.status === 'closed';
   const minutes = (n: number) => n + ' ' + t(lang, 'portal.minutes');
@@ -127,30 +125,28 @@ function renderPlanner(lang: Lang, side: Direction, now: Date, data: GotthardDat
     ? `${fmtTime(new Date(data.updated))} · ${formatQueue(portal.queueKm, lang)}`
     : t(lang, 'hero.staleUnavailable'));
   text('journey-wait', closed ? t(lang, 'status.closed') : portal ? formatWait(portal, lang) : '–');
-  text('journey-title', (de ? 'Prognose für ' : 'Forecast at ') + town);
+  text('journey-title', (t(lang, 'plan.forecast') + ' ') + town);
   byId('journey-hours')!.innerHTML = plan.upcoming.map(a =>
     `<div><span>${stamp(a.time)}</span><strong>${a.closed ? t(lang, 'status.closed') : '~' + minutes(a.typical)}</strong></div>`
   ).join('');
 
-  text('drive-label', (de ? 'Fahrzeit bis ' : 'Drive to ') + town);
+  text('drive-label', (t(lang, 'plan.drive') + ' ') + town);
   byId('planner-rows')!.innerHTML = plan.rows.map(({ leave, arrival }, i) =>
-    `<tr><th scope="row">${i === 0 ? (de ? 'Jetzt' : 'Now') : stamp(leave)}</th>
+    `<tr><th scope="row">${i === 0 ? (t(lang, 'plan.now')) : stamp(leave)}</th>
       <td>${iconSvg('chevron_right', 16)} ${stamp(arrival.time)}</td>
       <td data-quiet="${!block && arrival.quiet}">${wait(arrival)}</td></tr>`
   ).join('');
-  text('planner-note', fmtTime(now) + (de
-    ? ' Schweizer Zeit · Typischer bis starker Tag'
-    : ' Swiss time · Typical to busy day'));
+  text('planner-note', fmtTime(now) + (' ' + t(lang, 'plan.period')));
   const quiet = plan.quiet;
   byId('planner-outlook')!.classList.toggle('is-quiet', !!quiet && !block);
   if (block) {
     text('planner-quiet', closed ? t(lang, 'trend.closedLabel') : t(lang, 'hero.staleUnavailable'));
-    text('planner-leave', de ? 'Modellprognose. Vor der Abfahrt den Tunnelstatus prüfen.' : 'Model forecast. Check the tunnel status before leaving.');
+    text('planner-leave', t(lang, 'plan.check'));
   } else if (!quiet) {
-    text('planner-quiet', de ? 'Kein ruhiges Zeitfenster in den nächsten 24 Stunden' : 'No quiet window in the next 24 hours');
+    text('planner-quiet', t(lang, 'plan.noQuiet'));
     text('planner-leave', '');
   } else {
-    text('planner-quiet', (de ? 'Wenig Verkehr in ' : 'Light traffic at ') + town + ' · ' + stamp(quiet.arrival));
-    text('planner-leave', (de ? 'Früheste passende Abfahrt' : 'Earliest matching departure') + ' · ' + stamp(quiet.leave));
+    text('planner-quiet', (t(lang, 'plan.quiet') + ' ') + town + ' · ' + stamp(quiet.arrival));
+    text('planner-leave', (t(lang, 'plan.earliest')) + ' · ' + stamp(quiet.leave));
   }
 }
